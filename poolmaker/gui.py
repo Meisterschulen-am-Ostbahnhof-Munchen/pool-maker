@@ -1931,8 +1931,9 @@ def qt_texts(app):
 
 
 def main() -> int:
+    # Zuordnung zum Menueeintrag unter Linux, muss vor QApplication stehen: Qt meldet sich dort damit an
+    QApplication.setDesktopFileName("poolmaker")
     app = QApplication(sys.argv)
-    app.setDesktopFileName("poolmaker")  # Zuordnung zum Menueeintrag unter Linux
     chosen = QSettings("Pool Maker", "Pool Maker").value("language", "")
     language.use(chosen if chosen in language.LANGUAGES else language.system())
     qt_texts(app)
