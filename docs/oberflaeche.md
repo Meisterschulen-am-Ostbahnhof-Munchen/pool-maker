@@ -1,6 +1,6 @@
 # Oberfläche
 
-Start mit `python -m poolmaker.gui [Projekt.jvp]`, unter Windows auch mit `PoolMaker.bat`. Eine Projektdatei
+Start mit `python -m poolmaker.gui [Projekt.jvp]`, unter Windows auch mit `PoolMaker.bat`, unter Linux mit `PoolMaker.sh`. Eine Projektdatei
 lässt sich auf die `.bat` ziehen.
 
 Links steht der Objektbaum, in der Mitte die Maske, rechts die Eigenschaften, unten die Meldungen. Reiter in der
