@@ -1,0 +1,375 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "pool-maker",
+      "supplier": {
+        "name": "Meisterschulen am Ostbahnhof, München"
+      },
+      "name": "Pool Maker",
+      "licenses": [
+        {
+          "expression": "EPL-2.0 OR GPL-2.0-or-later"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Meisterschulen-am-Ostbahnhof-Munchen/pool-maker"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pillow@13.0.0",
+      "name": "pillow",
+      "version": "13.0.0",
+      "licenses": [
+        {
+          "expression": "MIT-CMU"
+        }
+      ],
+      "purl": "pkg:pypi/pillow@13.0.0",
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#fribidi-shim",
+          "name": "fribidi-shim",
+          "version": "1.x",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT-CMU"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#pythoncapi_compat",
+          "name": "pythoncapi_compat",
+          "licenses": [
+            {
+              "license": {
+                "id": "0BSD"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#raqm",
+          "name": "raqm",
+          "version": "0.11.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#FreeType",
+          "name": "FreeType",
+          "version": "2.14.3",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "FTL"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#FriBiDi",
+          "name": "FriBiDi",
+          "version": "1.0.17",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "LGPL-2.1-or-later"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#HarfBuzz",
+          "name": "HarfBuzz",
+          "version": "14.5.0",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#libavif",
+          "name": "libavif",
+          "version": "1.4.2",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-2-Clause"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#libjpeg/libjpeg-turbo",
+          "name": "libjpeg / libjpeg-turbo",
+          "version": "3.2.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "IJG"
+              }
+            },
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#libtiff",
+          "name": "libtiff",
+          "version": "4.7.2",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "libtiff"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#libwebp",
+          "name": "libwebp",
+          "version": "1.6.0",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#libxcb",
+          "name": "libxcb",
+          "version": "1.17.0",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "X11"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#LittleCMS2",
+          "name": "Little CMS 2",
+          "version": "2.19.1",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#OpenJPEG",
+          "name": "OpenJPEG",
+          "version": "2.5.4",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-2-Clause"
+              }
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pillow@13.0.0#zlib",
+          "name": "zlib",
+          "version": "2.3.3",
+          "licenses": [
+            {
+              "license": {
+                "id": "Zlib"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6-essentials@6.12.1",
+      "name": "PySide6_Essentials",
+      "version": "6.12.1",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "purl": "pkg:pypi/pyside6-essentials@6.12.1",
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "pkg:pypi/pyside6-essentials@6.12.1#qt",
+          "name": "Qt",
+          "version": "6.12.1",
+          "licenses": [
+            {
+              "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+            }
+          ],
+          "cpe": "cpe:2.3:a:qt:qt:6.12.1:*:*:*:*:*:*:*"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/shiboken6@6.12.1",
+      "name": "shiboken6",
+      "version": "6.12.1",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "purl": "pkg:pypi/shiboken6@6.12.1"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:pypi/pillow@13.0.0",
+      "dependsOn": [
+        "pkg:pypi/pillow@13.0.0#FreeType",
+        "pkg:pypi/pillow@13.0.0#FriBiDi",
+        "pkg:pypi/pillow@13.0.0#HarfBuzz",
+        "pkg:pypi/pillow@13.0.0#LittleCMS2",
+        "pkg:pypi/pillow@13.0.0#OpenJPEG",
+        "pkg:pypi/pillow@13.0.0#fribidi-shim",
+        "pkg:pypi/pillow@13.0.0#libavif",
+        "pkg:pypi/pillow@13.0.0#libjpeg/libjpeg-turbo",
+        "pkg:pypi/pillow@13.0.0#libtiff",
+        "pkg:pypi/pillow@13.0.0#libwebp",
+        "pkg:pypi/pillow@13.0.0#libxcb",
+        "pkg:pypi/pillow@13.0.0#pythoncapi_compat",
+        "pkg:pypi/pillow@13.0.0#raqm",
+        "pkg:pypi/pillow@13.0.0#zlib"
+      ]
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#FreeType",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#FriBiDi",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#HarfBuzz",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#LittleCMS2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#OpenJPEG",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#fribidi-shim",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#libavif",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#libjpeg/libjpeg-turbo",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#libtiff",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#libwebp",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#libxcb",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#pythoncapi_compat",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#raqm",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pillow@13.0.0#zlib",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/pyside6-essentials@6.12.1",
+      "dependsOn": [
+        "pkg:pypi/pyside6-essentials@6.12.1#qt",
+        "pkg:pypi/shiboken6@6.12.1"
+      ]
+    },
+    {
+      "ref": "pkg:pypi/pyside6-essentials@6.12.1#qt",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/shiboken6@6.12.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pool-maker",
+      "dependsOn": [
+        "pkg:pypi/pillow@13.0.0",
+        "pkg:pypi/pyside6-essentials@6.12.1"
+      ]
+    }
+  ]
+}

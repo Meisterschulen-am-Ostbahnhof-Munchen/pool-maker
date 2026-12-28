@@ -86,5 +86,6 @@ Programmen gehören zu deren Hersteller, nicht hierher. Sicherheitslücken bitte
 ## Lizenz
 
 EPL-2.0, mit GPL-2.0 oder neuer als Secondary License, siehe [LICENSE](LICENSE) und [NOTICE.md](NOTICE.md).
+Die verwendeten Pakete und ihre Lizenzen stehen in [sbom.cdx.json](sbom.cdx.json) (CycloneDX).
 
 Copyright (c) 2026 Franz Höpfinger, Meisterschulen am Ostbahnhof, München

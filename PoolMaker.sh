@@ -25,11 +25,14 @@ fail() {
   exit 1
 }
 
-# Die fertige Umgebung erkennt man an der Marke, ein abgebrochener Versuch wird wiederholt.
-# Eine von Hand eingerichtete Umgebung gilt, sobald sich die Pakete laden lassen.
+# installed.txt ist die requirements.txt, nach der zuletzt eingerichtet wurde. Ist sie anders, holt pip die Pakete neu.
+# Klappt das nicht, z. B. ohne Internet, genuegen vorhandene Pakete, und der naechste Start versucht es wieder.
 setup() {
-  [ -e "$root/.venv/poolmaker-ready" ] && return
-  if ! "$python" -c "import PIL, PySide6.QtWidgets" 2>/dev/null; then
+  cmp -s "$root/requirements.txt" "$root/.venv/installed.txt" && return
+  if "$python" -c "import PIL, PySide6.QtWidgets" 2>/dev/null; then
+    notify "Die Pakete werden aktualisiert."
+    "$python" -m pip install -r "$root/requirements.txt" || return 0
+  else
     python3 -c "import sys; sys.exit(sys.version_info < (3, 11))" 2>/dev/null ||
       fail "Pool Maker braucht Python ab 3.11."
     notify "Die Python-Umgebung wird eingerichtet, das dauert beim ersten Mal etwas."
@@ -38,7 +41,7 @@ setup() {
     "$python" -m pip install -r "$root/requirements.txt" ||
       fail "Die Pakete ließen sich nicht installieren. Besteht eine Verbindung zum Internet?"
   fi
-  touch "$root/.venv/poolmaker-ready"
+  cp "$root/requirements.txt" "$root/.venv/installed.txt"
 }
 
 menu() {

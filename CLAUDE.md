@@ -23,6 +23,7 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 .venv/Scripts/python tests/check_language.py [--fehlend]             # Übersetzung vollständig, Umschalten im Fenster
 .venv/Scripts/python tests/check_edit.py --nur one_project refused   # einzelne Prüfungen, sonst alle
 .venv/Scripts/python tests/check_gui.py [--bilder out/gui]           # Fenster unsichtbar bedienen
+.venv/Scripts/python tools/make_sbom.py [--check]                     # SBOM, nach jeder Änderung an requirements.txt
 ```
 
 - `--nur` nimmt die Namen der Funktionen in `check_edit.py` (Liste der `jobs` am Dateiende). Das Skript nutzt schon zwei Drittel der Kerne, also nicht mehrere Läufe davon gleichzeitig starten.

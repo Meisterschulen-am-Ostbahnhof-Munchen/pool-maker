@@ -86,5 +86,6 @@ error. Errors in other programs belong to their manufacturer, not here. Report s
 ## License
 
 EPL-2.0, with GPL-2.0 or later as Secondary License, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+The packages used and their licenses are listed in [sbom.cdx.json](sbom.cdx.json) (CycloneDX).
 
 Copyright (c) 2026 Franz Höpfinger, Meisterschulen am Ostbahnhof, München
