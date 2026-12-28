@@ -357,7 +357,7 @@ def _param_row(document, oid: int, index: int, param: Param, params: dict) -> tu
         text = tr("ja") if value else tr("nein")
     elif param.kind == "choice":
         choices = tuple((key, tr(title)) for key, title in choices)
-        value = text = dict(choices).get(raw, raw)
+        value = text = dict(choices).get(raw.partition(":")[0], raw)
     else:
         value = text = raw
     limits = _value_range(document, params) if param.name == "New Value" and param.type == 18 else param.limits
@@ -511,6 +511,10 @@ def _raw(param: Param, field: Field, value) -> str:
     return f"{number:g}" if param.kind == "float" else str(number)
 
 
+# So steht die Richtung im Projekt
+LINE_DIRECTION = {"0": "0:top left->bottom right", "1": "1:bottom left -> top right"}
+
+
 def _xml(document, key: tuple[int, int], params: dict) -> str:
     lines = [f'\t\t\t\t<Command id="{key[0]}" subid="{key[1]}">', "\t\t\t\t\t<Params>"]
     for param in COMMAND_TABLE[key].params:
@@ -518,6 +522,8 @@ def _xml(document, key: tuple[int, int], params: dict) -> str:
         if param.kind == "ref":
             number = _id(value)
             value = f"{number} - {document.name(number)}" if number >= 0 else "-1"
+        elif param.name == "Line Direction":
+            value = LINE_DIRECTION.get(value.partition(":")[0], value)
         lines.append(f'\t\t\t\t\t\t<Param Name="{param.name}" Type="{param.type}">{html.escape(value, quote=False)}</Param>')
     return "\n".join([*lines, "\t\t\t\t\t</Params>", "\t\t\t\t</Command>"])
 

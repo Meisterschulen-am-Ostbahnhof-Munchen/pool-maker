@@ -48,6 +48,7 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 - Die Lage eines Kindes steht in der `.jop` in einem eigenen `CProxy`-Objekt (ID ab 4194304), bei Masken in der `.jvi` als `Component`. Kinder einer Taste liegen im Projekt 4 Pixel weiter rechts und unten als im Pool.
 - Eine Maske steht an drei Stellen: `.jop`, eigene `.jvi`, Eintrag in der `.jvp`. Ihre Eigenschaften stehen in der `.jvi` (`Source.mask`), Makros aber immer in der `.jop`.
 - IDs aus der `.jops` (`Document.reserved`) nie neu vergeben, sie gelten als belegt. Objekte aus der `.jod` nicht löschen oder umbenennen.
+- Mehrere Makros eines Ereignisses trennt `|` (`44|13|23`). Kommas stammen aus Pool Maker vor dem 28.12.2026 und werden nur noch gelesen.
 - Viele Werte stehen doppelt (Points/OriginalPoints, Left/Transform, Text/Value) und müssen zusammen geändert werden.
 - `poolmaker.toml` neben der `.jvp` enthält unsere eigenen Einstellungen: Softkeys, Terminal, 4diac-Ziele.
 

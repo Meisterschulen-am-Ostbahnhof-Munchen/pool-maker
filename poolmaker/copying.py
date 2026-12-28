@@ -224,8 +224,8 @@ def _copy_xml(xml: str, oid: int, name: str | None, ids: dict[int, int], new_nam
     body = re.sub(r'(<Object JVS-ID=")(\d+)("\s*/>)', swap, body)
     cdata = r"\s*(?:<!\[CDATA\[)?\s*"
     body = re.sub(rf'(<Property Name="(?!External)\w*ObjectID">\s*<Value>{cdata})(\d+)(\D)', swap, body)
-    body = re.sub(rf'(<Property Name="Macros">\s*<Value>{cdata})([\d,\s]+)', lambda m: m[1] + re.sub(
-        r"\d+", lambda n: str(ids.get(int(n[0]), n[0])), m[2]), body)
+    body = re.sub(rf'(<Property Name="Macros">\s*<Value>{cdata})([\d,|\s]*\d)', lambda m: m[1] + "|".join(
+        str(ids.get(int(n), n)) for n in re.findall(r"\d+", m[2])), body)
 
     def command(found):
         old = int(found[2])

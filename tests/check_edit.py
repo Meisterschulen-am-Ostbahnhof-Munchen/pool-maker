@@ -640,8 +640,9 @@ def save_macros(jvp: Path, target: Path) -> Path:
     copy = target / f"{jvp.parts[-3]}_Makros" / jvp.parts[-2]
     shutil.copytree(jvp.parent, copy, ignore=shutil.ignore_patterns("Output"))
     document = Document(copy / jvp.name)
-    many, sound = document.insert("CMacro"), document.insert("CMacro")
+    many, sound, second = document.insert("CMacro"), document.insert("CMacro"), document.insert("CMacro")
     fill_macro(document, sound, "Signalton ausgeben")
+    fill_macro(document, second, "Signalton ausgeben")
     for title, key in macros.available(document).items():
         params = {p.name: "-1" for p in macros.COMMAND_TABLE[key].params}
         if any(p.kind == "ref" and not p.empty and not callable(p.objects) and not macros._targets(document, p, params, 0)
@@ -658,8 +659,10 @@ def save_macros(jvp: Path, target: Path) -> Path:
         if obj.type not in seen and not document.sources[oid].events:
             seen.add(obj.type)
             for event in (e for e in EVENTS.get(obj.type, ()) if e not in macros.NOT_OFFERED):
-                field = next(row.field for row in macro_rows(document, oid, "event") if row.field.part[1] == event)
-                document.change(oid, field, document.name(sound))
+                for macro in (sound, second):
+                    field = [row.field for row in macro_rows(document, oid, "event") if row.field.part[1] == event][-1]
+                    document.change(oid, field, document.name(macro))
+                check(f"zwei Makros an Ereignis {event}", [m for e, m in document.sources[oid].events if e == event] == [sound, second])
     print("   unser Validator:", [f.text for f in document.findings if f.level == "error"] or "keine Fehler", failed or "")
     document.save()
     return document.path
@@ -1204,6 +1207,42 @@ def kinds():
     shutil.rmtree(folder)
 
 
+def several_macros():
+    """Mehrere Makros an einem Ereignis: "|" dazwischen, auch nach dem Kopieren. Kommas aus aelteren Fassungen gelten weiter."""
+    folder = Path(tempfile.mkdtemp())
+    document = Document(build(folder / "Projekt", 4))
+    button = next(oid for oid, src in document.sources.items() if src.name == "Button_L1")
+    made = [document.insert("CMacro") for _ in range(3)]
+    for macro in made:
+        fill_macro(document, macro, "Signalton ausgeben")
+        document.change(button, [row.field for row in macro_rows(document, button, "event") if row.field.part[1] == 25][-1], document.name(macro))
+    wanted = [(25, macro) for macro in made]
+    document.save()
+    jop = document.path.with_suffix(".jop")
+    listed = "|".join(map(str, made)).encode()
+    check("Trenner in der Datei", listed in jop.read_bytes())
+    check("Makros im Pool", document.objects[button]["macros"] == wanted)
+    jop.write_bytes(jop.read_bytes().replace(listed, listed.replace(b"|", b",")))
+    old = Document(document.path)
+    check("Kommas werden gelesen", old.objects[button]["macros"] == wanted)
+    first = [row.field for row in macro_rows(old, button, "event") if row.field.part[1] == 25][-1]
+    old.change(button, first, old.name(made[0]))
+    check("Kommas werden beim Aendern ersetzt", listed + b"|" in old.files[jop.name] if jop.name in old.files else listed + b"|" in b"".join(old.files.values()))
+    # Linienrichtung: steht mit Text im Projekt, die nackte Zahl gilt auch
+    document = Document(document.path)
+    macro = document.insert("CMacro")
+    fill_macro(document, macro, "Endpunkt einer Linie ändern")
+    document.save()
+    data = jop.read_bytes()
+    check("Richtung ausgeschrieben", b"1:bottom left -&gt; top right" in data)
+    for text, wanted in ((b"1", 1), (b"0", 0), (b"0:top left-&gt;bottom right", 0), (b"1:bottom left -&gt; top right", 1)):
+        jop.write_bytes(data.replace(b"1:bottom left -&gt; top right", text))
+        again = Document(document.path)
+        shown = next(row for row in macro_rows(again, macro, "param") if row.field.prop == "Line Direction")
+        check(f"Richtung {text}", again.objects[macro]["data"][7] == wanted and shown.value == dict(shown.field.choices)[str(wanted)])
+    shutil.rmtree(folder)
+
+
 def run(job):
     failed.clear()
     tried.clear()
@@ -1235,7 +1274,7 @@ if __name__ == "__main__":
     jobs += [(pictures_project, jvp) for jvp in projects] + [(attributes_project, jvp, part) for jvp in projects for part in range(PARTS)]
     goals = [jvp for jvp in projects if jvp.parts[-3] in ("Workspace", "Workspace_Empty", "Workspace_VT4", "Workspace_VT5", "Workspace_VT6")]
     jobs += [(transfer_project, jvp, goal) for jvp in projects for goal in goals if goal != jvp]
-    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,), (kinds,)]
+    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,), (kinds,), (several_macros,)]
     jobs += [(save_copy, jvp, args.kopien) for jvp in projects if args.kopien]
     jobs = [job for job in jobs if job[0].__name__ not in args.ohne and (args.nur is None or job[0].__name__ in args.nur)]
     jobs.sort(key=lambda job: -job[1].with_suffix(".jop").stat().st_size if len(job) > 1 else 0)  # die langen zuerst

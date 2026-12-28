@@ -1,6 +1,7 @@
 """Liest ein Projekt (.jvp, .jop, .jvi) in einfache Strukturen."""
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
@@ -59,7 +60,8 @@ def _events(el) -> list[tuple[int, int]]:
     out = []
     for event in el.iterfind("Events/Event"):
         p = {x.get("Name"): (x.findtext("Value") or "").strip() for x in event.iterfind("Property")}
-        out += [(int(p["ID"]), int(m)) for m in p.get("Macros", "").split(",") if m.strip()]
+        # mehrere Makros trennt "|", Pool Maker schrieb bis zum 28.12.2026 Kommas
+        out += [(int(p["ID"]), int(m)) for m in re.findall(r"\d+", p.get("Macros", ""))]
     return out
 
 

@@ -184,7 +184,7 @@ def set_event(data: bytes, oid: int, event: int, name: str, macros: list[int]) -
 
     mine = [node for node in events if number(node) == event]
     cdata = lambda value: f"<Value>\n{pad}\t\t\t\t<![CDATA[{value}]]>\n{pad}\t\t\t</Value>"  # noqa: E731
-    listed = ",".join(map(str, macros))
+    listed = "|".join(map(str, macros))
     if mine:  # von hinten nach vorn, damit die Stellen davor gueltig bleiben
         if not macros and len(mine) == len(events):
             return _cut(data, events[0].parent)

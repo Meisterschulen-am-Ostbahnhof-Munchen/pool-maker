@@ -221,7 +221,7 @@ def _adopt(xml: str, oid: int, name: str | None, ids: dict[int, int], new_names:
     body = re.sub(r'([ \t]*<Object JVS-ID=")(\d+)("\s*/>[ \t]*\n?)', lambda m: f"{m[1]}{ids[int(m[2])]}{m[3]}" if int(m[2]) in ids else "", body)
     cdata = r"\s*(?:<!\[CDATA\[)?\s*"
     body = re.sub(rf'(<Property Name="(?:(?!External)\w*ObjectID|ExternalReferenceNameID)">\s*<Value>{cdata})(\d+)(?=\D)', lambda m: f"{m[1]}{ids.get(int(m[2]), -1)}", body)
-    body = re.sub(rf'(<Property Name="Macros">\s*<Value>{cdata})([\d,\s]*\d)', lambda m: m[1] + ",".join(
+    body = re.sub(rf'(<Property Name="Macros">\s*<Value>{cdata})([\d,|\s]*\d)', lambda m: m[1] + "|".join(
         str(ids[int(n)]) for n in re.findall(r"\d+", m[2]) if int(n) in ids), body)
 
     def command(found):
