@@ -9,7 +9,7 @@ Pool Maker erzeugt, prüft und bearbeitet ISOBUS VT Object Pools (ISO 11783-6) a
 
 ## Befehle
 
-Einrichten: `python -m venv .venv`, dann `.venv\Scripts\pip install -r requirements.txt`. Oberfläche: `PoolMaker.bat [Projekt.jvp]` oder `python -m poolmaker.gui`.
+Einrichten: `python -m venv .venv`, dann `.venv\Scripts\pip install -r requirements.txt`. Oberfläche: `PoolMaker.bat [Projekt.jvp]`, unter Linux `PoolMaker.sh [Projekt.jvp]` (richtet `.venv` selbst ein), oder `python -m poolmaker.gui`.
 
 ```
 .venv/Scripts/python -m poolmaker <Projekt.jvp> -o <Ausgabe.iop>       # bauen, bei Fehlern wird nichts geschrieben

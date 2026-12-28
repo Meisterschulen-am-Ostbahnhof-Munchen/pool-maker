@@ -1858,6 +1858,7 @@ def german(app):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    app.setDesktopFileName("poolmaker")  # Zuordnung zum Menueeintrag unter Linux
     german(app)
     window = Window()
     window.show()

@@ -23,9 +23,16 @@ Nötig ist Python ab 3.11. Entwickelt und geprüft wird unter Windows 11 mit Pyt
     python -m venv .venv
     .venv\Scripts\pip install -r requirements.txt
 
+Unter Linux richtet sich `PoolMaker.sh` beim ersten Start selbst ein (Internet nötig). Einmal im Terminal
+
+    ./PoolMaker.sh --menue
+
+legt Pool Maker ins Anwendungsmenü. Danach genügt ein Klick. Wird der Ordner verschoben, den Befehl wiederholen.
+
 ## Benutzen
 
     PoolMaker.bat [Projekt.jvp]                                 Oberfläche
+    ./PoolMaker.sh [Projekt.jvp]                                Oberfläche unter Linux
     .venv\Scripts\python -m poolmaker Projekt.jvp -o Pool.iop   bauen
     .venv\Scripts\python -m poolmaker.validate Pool.iop         prüfen
 
