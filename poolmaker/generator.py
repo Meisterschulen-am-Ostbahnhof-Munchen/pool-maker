@@ -12,7 +12,7 @@ from .language import tr
 from .palette import color_index, nearest
 from .png import repack
 from .project import Project, Source
-from .validate import RANGES
+from .validate import RANGES, WINDOW_REFS
 
 NULL = 65535
 FONT_SIZES = [(6, 8), (8, 8), (8, 12), (12, 16), (16, 16), (16, 24), (24, 32), (32, 32),
@@ -188,7 +188,7 @@ class Generator:
         var = self._linked(s, "CNumberVariable")
         return 9, dict(
             **self._size(s), background=color_index(int(s.props["BackColor"])), font=self._font(s),
-            options=_bits(int(s.props["BackMode"]) == 1, s.flag("LeadingZeros"), s.flag("ZeroAsBlank"), s.flag("Truncate")),
+            options=_bits(int(s.props["BackMode"]) != 2, s.flag("LeadingZeros"), s.flag("ZeroAsBlank"), s.flag("Truncate")),
             variable=var, value=self._number(s), min=int(s.num("MinValue")), max=int(s.num("MaxValue")),
             offset=int(s.num("Offset")), scale=s.num("Scale"), decimals=int(s.num("NoOfDecimals")),
             format=int(s.num("FormatType")), justification=self._justification(s),
@@ -215,10 +215,8 @@ class Generator:
                             suppression=int(s.props["LineSupression"], 2), fill=self._linked(s, "CFillStyle"))
         bar = lambda key: s.props[f"Bargraph.{key}"]  # noqa: E731
         kind = int(bar("Type"))
-        if kind not in (1, 2, 3, 4):
-            raise Unsupported(tr("Bargraph Typ {kind}", kind=kind))
         options = _bits(int(bar("ShowBorder")), int(bar("ShowTargetLine")), int(bar("ShowTicks")),
-                        False, kind in (3, 4), kind in (1, 3))
+                        int(bar("FillType")) != 0, kind in (3, 4), kind in (1, 3))
         return 18, dict(
             **self._size(s), color=color_index(int(bar("Color"))), target_color=color_index(int(bar("TargetLineColor"))),
             options=options, ticks=int(bar("NoOfTicks")), min=int(bar("Min")), max=int(bar("Max")),
@@ -232,14 +230,11 @@ class Generator:
 
     def CWindowMask(self, s):
         window_type = int(s.mask["WindowType"])
-        if window_type not in (0, 1):
-            raise Unsupported(tr("Fenstertyp {window_type}", window_type=window_type))
-        refs = [(_ref(s.mask[f"WindowRefObjectID{i}"]),) for i in (1, 2)] if window_type == 1 else []
-        columns, rows = int(s.mask["Width"]) / 240, int(s.mask["Height"]) / 80  # Zelle 240x80
-        if columns % 1 or rows % 1:
-            raise Unsupported(tr("Fenstergroesse passt nicht ins Zellenraster 240x80"))
+        refs = [(_ref(s.mask[f"WindowRefObjectID{i + 1}"]),) for i in range(WINDOW_REFS.get(window_type, 0))]
+        # Freie Fenster: 1 = 1x1, 2 = 2x1, 3 = 1x2 ... 12 = 2x6 Zellen. Typ 1 bis 9 sind immer 1x1, 10 bis 18 immer 2x1
+        cells = int(s.mask["CellFormat"]) if not window_type else 1 if window_type < 10 else 2
         return 34, dict(
-            columns=int(columns), rows=int(rows), window_type=window_type, background=color_index(int(s.mask["BackColor"])),
+            columns=2 - cells % 2, rows=(cells + 1) // 2, window_type=window_type, background=color_index(int(s.mask["BackColor"])),
             options=_bits(int(s.mask["Available"]), int(s.mask["Transparent"])), name=_ref(s.mask["WindowNameObjectID"]),
             title=_ref(s.mask["WindowTitleObjectID"]), icon=_ref(s.mask["WindowIconObjectID"]), refs=refs,
             children=self._children(s))
@@ -269,7 +264,7 @@ class Generator:
         return 8, dict(
             **self._size(s), background=color_index(int(s.props["BackColor"])), font=self._font(s),
             input_attributes=self._linked(s, "CInputAttribute", "CExtendedInputAttribute"),
-            options=_bits(int(s.props["BackMode"]) == 1, s.flag("Wordbreak"), s.flag("WrapOnHyphen")),
+            options=_bits(int(s.props["BackMode"]) != 2, s.flag("Wordbreak"), s.flag("WrapOnHyphen")),
             variable=var, justification=self._justification(s),
             text=self._own_text(s, var), enabled=int(s.flag("Enabled")))
 
@@ -279,7 +274,8 @@ class Generator:
                         items=[(c.target,) for c in s.children])
 
     def CCheckBox(self, s):
-        return 7, dict(background=color_index(int(s.props["BackColor"])), width=_int(s.num("Width")),
+        side = min(s.num(key) for key in ("Width", "Height") if key in s.props)  # im Pool immer quadratisch
+        return 7, dict(background=color_index(int(s.props["BackColor"])), width=_int(side),
                        foreground=self._font(s), variable=self._linked(s, "CNumberVariable"),
                        value=int(s.flag("checked")), enabled=int(s.flag("Enabled")))
 
@@ -309,12 +305,11 @@ class Generator:
             variable=self._linked(s, "CNumberVariable"), value=int(s.num("Value")))  # nicht "NeedlePos"
 
     def CArc(self, s):
-        if int(s.props["Bargraph.Type"]) != 7:
-            raise Unsupported(tr("CArc Typ {kind}", kind=s.props['Bargraph.Type']))
         return 19, dict(
             **self._size(s), color=color_index(int(s.props["Bargraph.Color"])),
             target_color=color_index(int(s.props["TargetLineColor"])),
-            options=_bits(s.flag("ShowBorder"), s.flag("ShowTargetLine"), False, False, True), **self._angles(s),
+            options=_bits(s.flag("ShowBorder"), s.flag("ShowTargetLine"), False, int(s.props["Bargraph.FillType"]) != 0,
+                          int(s.props["Bargraph.Type"]) == 7), **self._angles(s),
             bar_width=int(s.num("ArcWidth")) // 2, min=int(s.num("Min")), max=int(s.num("Max")),
             variable=_ref(s.props["PosValVariableObjectID"]), value=int(s.num("PosVal")),
             target_variable=_ref(s.props["TargetValVariableObjectID"]), target_value=int(s.num("TargetVal")))
@@ -458,6 +453,8 @@ class Generator:
         return 48, dict(**self._size(s), scale=scale, options=int(s.flag("Flashing")), value=self._target(s))
 
     def _aux(self, s):
+        if s.props.get("ISO-Version", "ISO_2010") not in ("ISO_2009", "ISO_2010"):  # waeren die Typen 29 und 30
+            raise Unsupported(tr("Aux-Objekt der alten Art ({version})", version=s.props["ISO-Version"]))
         return dict(background=color_index(int(s.props["BackColor"])), children=self._children(s),
                     function=int(s.num("FunctionType2")) | s.flag("CriticalControl") << 5
                     | ("AssignmentLock" in s.props and s.flag("AssignmentLock")) << 6 | s.flag("SingleAssignment") << 7)

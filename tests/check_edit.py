@@ -17,6 +17,7 @@ import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -24,12 +25,13 @@ from poolmaker import attributes, copying, macros, masks, objects, pictures, tra
 from poolmaker.document import Document, links, macros as macros_of  # noqa: E402
 from poolmaker.edit import EditError  # noqa: E402
 from poolmaker.fields import FIELDS, PLACED, current, options  # noqa: E402
-from poolmaker.generator import FONT_SIZES  # noqa: E402
+from poolmaker.generator import FONT_SIZES, Generator, Unsupported  # noqa: E402
 from poolmaker.iop import TYPES, VTObject  # noqa: E402
 from poolmaker.objects import DRAWN, KINDS, NAME, accepts, references  # noqa: E402
 from poolmaker.palette import PALETTE, color_index  # noqa: E402
+from poolmaker.project import load  # noqa: E402
 from poolmaker.relations import EVENTS, split_commands  # noqa: E402
-from poolmaker.validate import REFS  # noqa: E402
+from poolmaker.validate import REFS, WINDOW_REFS  # noqa: E402
 from tests.example import build, empty  # noqa: E402
 from tests.paths import PROJECTS  # noqa: E402
 
@@ -1165,6 +1167,43 @@ def line_styles():
     shutil.rmtree(folder)
 
 
+def kinds():
+    """Fenstertypen, Zellen, Balken und alte Aux-Objekte. Fenster lassen sich noch nicht anlegen."""
+    folder = Path(tempfile.mkdtemp())
+    jvp = build(folder / "Projekt", 4)
+    generator = Generator(load(jvp))
+    sources = generator.objects.values()
+
+    mask = dict(BackColor="16777215", Available="1", Transparent="0", Width="240", Height="80",
+                **{f"Window{key}": "-1" for key in ("NameObjectID", "TitleObjectID", "IconObjectID")}, WindowRefObjectID1="1000", WindowRefObjectID2="1001")
+    for kind, cells, wanted in [(0, n, (2 - n % 2, (n + 1) // 2, 0)) for n in range(1, 13)] + [
+            (n, 1, (1 if n < 10 else 2, 1, WINDOW_REFS[n])) for n in range(1, 19)]:
+        window = SimpleNamespace(mask={**mask, "WindowType": str(kind), "CellFormat": str(cells)}, children=[], props={}, id=1)
+        values = generator.CWindowMask(window)[1]
+        check(f"Fenstertyp {kind}, Zellen {cells}", (values["columns"], values["rows"], len(values["refs"])) == wanted)
+
+    for cls, convert in (("CRectangle", generator.CRectangle), ("CArc", generator.CArc)):
+        bar = next(src for src in sources if src.cls == cls and "Bargraph.Type" in src.props)
+        for fill, bit in (("0", 0), ("1", 8), ("2", 8)):
+            bar.props["Bargraph.FillType"] = fill
+            check(f"{cls} Fuellart {fill}", convert(bar)[1]["options"] & 8 == bit)
+        for kind in range(12):
+            bar.props["Bargraph.Type"] = str(kind)
+            wanted = 16 * (kind == 7) if cls == "CArc" else 16 * (kind in (3, 4)) + 32 * (kind in (1, 3))
+            check(f"{cls} Typ {kind}", convert(bar)[1]["options"] & 48 == wanted)
+
+    aux = {"BackColor": "0", "FunctionType2": "2", "CriticalControl": "0", "SingleAssignment": "1"}
+    for version, known in (("ISO_2009", True), ("ISO_2010", True), ("ISO_2001", False)):
+        props = {**aux, "ISO-Version": version}
+        try:
+            generator.CAuxFunction(SimpleNamespace(props=props, children=[], id=1, num=lambda key: float(props[key]), flag=lambda key: props[key] == "1"))
+            result = True
+        except Unsupported:
+            result = False
+        check(f"Aux-Objekt {version}", result == known)
+    shutil.rmtree(folder)
+
+
 def run(job):
     failed.clear()
     tried.clear()
@@ -1196,7 +1235,7 @@ if __name__ == "__main__":
     jobs += [(pictures_project, jvp) for jvp in projects] + [(attributes_project, jvp, part) for jvp in projects for part in range(PARTS)]
     goals = [jvp for jvp in projects if jvp.parts[-3] in ("Workspace", "Workspace_Empty", "Workspace_VT4", "Workspace_VT5", "Workspace_VT6")]
     jobs += [(transfer_project, jvp, goal) for jvp in projects for goal in goals if goal != jvp]
-    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,)]
+    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,), (kinds,)]
     jobs += [(save_copy, jvp, args.kopien) for jvp in projects if args.kopien]
     jobs = [job for job in jobs if job[0].__name__ not in args.ohne and (args.nur is None or job[0].__name__ in args.nur)]
     jobs.sort(key=lambda job: -job[1].with_suffix(".jop").stat().st_size if len(job) > 1 else 0)  # die langen zuerst

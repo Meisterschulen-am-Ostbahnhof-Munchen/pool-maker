@@ -17,10 +17,6 @@ TEXTS = {
     "poolmaker.toml, [4diac]: {key} fehlt": "poolmaker.toml, [4diac]: {key} is missing",
     "{name} ({id}): Working Set braucht mindestens ein Objekt": "{name} ({id}): Working Set needs at least one object",
     "{name} ({id}): keine Schrift zugewiesen": "{name} ({id}): no font assigned",
-    "Bargraph Typ {kind}": "bar graph type {kind}",
-    "Fenstertyp {window_type}": "window type {window_type}",
-    "Fenstergroesse passt nicht ins Zellenraster 240x80": "Window size does not fit the 240x80 cell grid",
-    "CArc Typ {kind}": "CArc type {kind}",
     "Bilddatei fehlt: {path}": "Picture file missing: {path}",
     "{name} ({id}): Bild hat {colors} Farben. Ab 257 Farben koennen einzelne Farbtoene leicht abweichen":
         "{name} ({id}): picture has {colors} colours. From 257 colours on, some shades may differ slightly",
@@ -28,6 +24,7 @@ TEXTS = {
     "NAME mit {count} statt 8 Zeichen": "NAME with {count} instead of 8 characters",
     "{name} ({id}): PNG ist nicht 8 Bit RGBA und wird unveraendert uebernommen": "{name} ({id}): PNG is not 8-bit RGBA and is used unchanged",
     "{name} ({id}): Schriftgroesse {size}x{size2} gibt es nicht": "{name} ({id}): font size {size}x{size2} does not exist",
+    "Aux-Objekt der alten Art ({version})": "auxiliary object of the old kind ({version})",
     "Linienart {style}": "line style {style}",
     "{count} Makro-Eintraege, erlaubt sind 255": "{count} macro entries, 255 are allowed",
     "Genau ein Working Set erwartet, gefunden: {count}": "Exactly one Working Set expected, found: {count}",

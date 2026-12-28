@@ -222,7 +222,7 @@ def current(field: Field, src: Source, pool: dict):
     if field.kind == "color":
         return str(color_index(int(raw), field.colors))
     if field.kind == "bool":
-        return raw == field.choices[0] if field.prop == "BackMode" else float(raw or 0) > 400 if field.prop == "Weight" else float(raw or 0) != 0
+        return raw != field.choices[1] if field.prop == "BackMode" else float(raw or 0) > 400 if field.prop == "Weight" else float(raw or 0) != 0
     if field.kind == "choice":
         return dict(pairs(field)).get(raw, pairs(field)[0][1])
     if field.kind == "text":
