@@ -30,7 +30,7 @@ from poolmaker.objects import DRAWN, KINDS, NAME, accepts, references  # noqa: E
 from poolmaker.palette import PALETTE, color_index  # noqa: E402
 from poolmaker.relations import EVENTS, split_commands  # noqa: E402
 from poolmaker.validate import REFS  # noqa: E402
-from tests.example import empty  # noqa: E402
+from tests.example import build, empty  # noqa: E402
 from tests.paths import PROJECTS  # noqa: E402
 
 # Projekte, in denen nach Anlegen und Loeschen eine Datei anders aussehen darf, z. B. wegen unbenutzter Proxys
@@ -1143,6 +1143,28 @@ def own_sizes():
     shutil.rmtree(folder)
 
 
+def line_styles():
+    """Jede Linienart ergibt ihr Muster, unbekannte werden gemeldet."""
+    folder = Path(tempfile.mkdtemp())
+    jvp = build(folder / "Projekt", 4)
+    jop = jvp.with_suffix(".jop")
+    data, wanted = jop.read_bytes(), {0: 0xFFFF, 1: 0x3333, 2: 0x5555, 3: 0x2727, 4: 0x5757, 5: 0, 6: 0, 7: 0xA001}
+    start = data.index(b'<Object Class="CLineStyle"')
+    end = data.index(b"</Object>", start)
+    for style in (*wanted, 8):
+        new = data[start:end]
+        for key, value in ((b"Style", b"%d" % style), (b"LineArtBits", b"1010000000000001")):
+            new = re.sub(rb'(<Property Name="%s">\s*<Value>)[^<]*' % key, rb"\g<1>" + value, new)
+        jop.write_bytes(data[:start] + new + data[end:])
+        document = Document(jvp)
+        if style == 8:
+            check("Linienart 8 wird gemeldet", any("Linienart 8" in f.text for f in document.findings))
+        else:
+            art = [obj["art"] for obj in document.pool if obj.type == 24]
+            check(f"Linienart {style}: {art}", wanted[style] in art and not any(f.level == "error" for f in document.findings))
+    shutil.rmtree(folder)
+
+
 def run(job):
     failed.clear()
     tried.clear()
@@ -1174,7 +1196,7 @@ if __name__ == "__main__":
     jobs += [(pictures_project, jvp) for jvp in projects] + [(attributes_project, jvp, part) for jvp in projects for part in range(PARTS)]
     goals = [jvp for jvp in projects if jvp.parts[-3] in ("Workspace", "Workspace_Empty", "Workspace_VT4", "Workspace_VT5", "Workspace_VT6")]
     jobs += [(transfer_project, jvp, goal) for jvp in projects for goal in goals if goal != jvp]
-    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,)]
+    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,)]
     jobs += [(save_copy, jvp, args.kopien) for jvp in projects if args.kopien]
     jobs = [job for job in jobs if job[0].__name__ not in args.ohne and (args.nur is None or job[0].__name__ in args.nur)]
     jobs.sort(key=lambda job: -job[1].with_suffix(".jop").stat().st_size if len(job) > 1 else 0)  # die langen zuerst

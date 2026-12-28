@@ -19,6 +19,8 @@ FONT_SIZES = [(6, 8), (8, 8), (8, 12), (12, 16), (16, 16), (16, 24), (24, 32), (
               (32, 48), (48, 64), (64, 64), (64, 96), (96, 128), (128, 128), (128, 192)]
 
 
+# Linienart im Projekt -> Muster im Pool, bei jeder Breite dasselbe. 7 = eigenes Muster aus LineArtBits
+LINE_ART = {0: 0xFFFF, 1: 0x3333, 2: 0x5555, 3: 0x2727, 4: 0x5757, 5: 0, 6: 0}  # Strich, Punkt, Strich-Punkt, Strich-Punkt-Punkt, zwei unsichtbare
 _ID = ("id", "Object ID")
 _SIZE = [("H", "Width"), ("H", "Height")]
 _TO_CURSOR = [("h", "X offset to cursor"), ("h", "Y offset to cursor")]
@@ -484,11 +486,10 @@ class Generator:
 
     def CLineStyle(self, s):
         style = int(s.num("Style"))
-        if style not in (0, 7):
+        if style != 7 and style not in LINE_ART:
             raise Unsupported(tr("Linienart {style}", style=style))
-        # 0 = durchgezogen, 7 = eigenes Muster
         return 24, dict(color=color_index(int(s.props["Color"])), width=int(s.num("Width")),
-                        art=int(s.props["LineArtBits"], 2) if style == 7 else 0xFFFF)
+                        art=int(s.props["LineArtBits"], 2) if style == 7 else LINE_ART[style])
 
     def CFillStyle(self, s):
         # Es gilt BackColor, ForeColor hat in den Projekten immer denselben Wert
