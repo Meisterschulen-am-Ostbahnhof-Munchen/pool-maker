@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# Eigene Ausgaben
+out/
+# Eigene Python-Umgebung
+.venv/

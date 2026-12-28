@@ -1,0 +1,66 @@
+"""python -m poolmaker <Projekt.jvp> -o <Ausgabe.iop>
+
+Schreibt <Ausgabe.iop> und <Ausgabe.iop>.h, mit einer poolmaker.toml neben dem
+Projekt auch die .gcf fuer 4diac (siehe gcf.py). Bei Fehlern wird nichts geschrieben.
+"""
+import argparse
+import sys
+import tomllib
+from pathlib import Path
+
+from .gcf import build_gcf, check_settings
+from .generator import Generator
+from .header import build_header
+from .iop import PoolError, serialize
+from .project import load
+from .symbols import build_symbols
+from .validate import Validator
+
+parser = argparse.ArgumentParser(prog="poolmaker")
+parser.add_argument("jvp", type=Path)
+parser.add_argument("-o", "--output", type=Path, required=True)
+args = parser.parse_args()
+project = load(args.jvp)
+generator = Generator(project)
+pool, errors = generator.build()
+for warning in generator.warnings:
+    print("Warnung:", warning, file=sys.stderr)
+files = {}
+if not errors:
+    try:
+        data, symbols = serialize(pool), build_symbols(project)
+        files[args.output] = data
+        files[args.output.with_name(args.output.name + ".h")] = build_header(symbols)
+        config = args.jvp.parent / "poolmaker.toml"
+        targets = tomllib.loads(config.read_text(encoding="utf-8")).get("4diac", []) if config.is_file() else []
+        for settings in targets if isinstance(targets, list) else [targets]:
+            check_settings(settings)
+            folder = (config.parent / settings["folder"]).resolve()
+            if not folder.is_dir():
+                raise ValueError(f"poolmaker.toml, [4diac]: Ordner {folder} gibt es nicht")
+            files.update({folder / name: content for name, content in build_gcf(symbols, settings).items()})
+        for warning in symbols.warnings if targets else ():
+            print("Warnung:", warning, file=sys.stderr)
+    except (PoolError, ValueError) as err:
+        errors.append(str(err))
+if not errors:
+    # Ausgabe vor dem Schreiben selbst pruefen. PlatformID: 8 = VT3, 9 = VT4, 14 = VT5, 15 = VT6
+    vt = {8: 3, 9: 4, 14: 5, 15: 6}.get(project.platform, 6)
+    checker = Validator(pool, vt, {oid: source.name for oid, source in project.objects.items()})
+    findings = checker.run()
+    for item in findings:
+        where = f"{checker.label(item.object_id)}: " if item.object_id is not None else ""
+        if item.level == "Fehler":
+            errors.append(where + item.text)
+        else:
+            print(f"{item.level}: {where}{item.text}", file=sys.stderr)
+if errors:
+    print("\n".join(f"Fehler: {line}" for text in errors for line in text.splitlines()), file=sys.stderr)
+    old = ", die vorhandene Datei ist noch die alte" if args.output.exists() else ""
+    print(f"Build abgebrochen, nichts geschrieben{old}", file=sys.stderr)
+    sys.exit(1)
+args.output.parent.mkdir(parents=True, exist_ok=True)
+for path, content in files.items():
+    path.write_bytes(content)
+print(f"{len(pool)} Objekte, {len(data)} Bytes, geprueft fuer VT-Version {vt}")
+print("\n".join(f"  {path}" for path in files))
