@@ -126,7 +126,7 @@ def plan(origin, document, roots: list[Root], choice: dict[int, bool] | None = N
     for oid, *_ in roots:
         if oid not in origin.objects:
             raise EditError(tr("Das kopierte Objekt gibt es nicht mehr"))
-        if origin.sources[oid].cls in MASKS - masks.KINDS.keys():
+        if origin.sources[oid].cls in MASKS - {"CDataMask", "CAlarmMask", "CSoftKeyMask"}:
             raise EditError(tr("{name} lässt sich nicht kopieren", name=origin.name(oid)))
     result, chosen = Plan(roots), {oid for oid, *_ in roots}
     new, outside, todo = dict.fromkeys(chosen), {}, [oid for oid, *_ in roots]

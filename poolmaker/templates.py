@@ -82,6 +82,16 @@ _OBJECTS: dict[str, tuple[str, str | None, dict, dict[str, dict]]] = {
     "COutputNumber": ("COutputNumber", "Text", {}, {"Text": _output("0", number=True)}),
     "CInputText": ("CInputText", "Edit", {}, {"EditBox": _input("abc")}),
     "CInputNumber": ("CInputNumber", "Edit", {}, {"EditBox": _input("0", number=True)}),
+    "CCheckBox": ("CCheckBox", "Checkbox", {}, {"Checkbox": {
+        "Text": coded(""), "ResourceID": "", "3DStyle": 1, "BackColor": WHITE, "Fixed-Size": 0, "RoundEdgeRadius": "0.000000", "checked": 0,
+        "Offset": 0, "Scale": "", "FormatType": 0, "FormatString": 0, "NoOfDecimals": 0, "Value": coded(""), "SetLengthAsMaximumLength": 0,
+        "StringLength": 0, "Enabled": 1, "LeadingZeros": 0, "ZeroAsBlank": 0, "Truncate": 0, "RealTimeDataInput": 0, **_size(30, 30), **_SHOWN}}),
+    "CInputList": ("CInputList", "InputList", {}, {"InputList": {
+        "ListIndex": 0, "Enabled": 1, "RealTimeDataInput": 0, **_size(120, 30), **_SHOWN}}),
+    "COutputList": ("COutputList", "OutputList", {}, {"OutputList": {"ListIndex": 0, **_size(120, 30), **_SHARED}}),
+    "CAnimation": ("CAnimation", "Animation", {}, {"Animation": {
+        "Enabled": 1, "RefreshInterval": 500, "IndexShown": 0, "IndexFirstChild": 0, "IndexLastChild": 0, "IndexDefaultChild": 0,
+        "SequenceType": 1, "DisableBehaviour": 0, **_size(100, 100), "Visible": 1, "Locked": 0, **_NOTE, "ExternalReferenceAllowed": 0}}),
     "CRectangle": ("CRectangle", "Rectangle", {}, {"Rectangle": {**_rectangle(100, 60), **_SHARED}}),
     "CEllipse": ("CEllipse", "Ellipse", {}, {"Ellipse": {"Type": 0, "StartAngle": 0, "EndAngle": 0, **_size(60, 60), **_SHARED}}),
     "CLine": ("CLine", "Line", {}, {"Line": {**_shape("(0,0)(100,1)"), **_ROTATION, **_SHARED}}),

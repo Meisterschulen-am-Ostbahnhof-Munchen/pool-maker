@@ -45,6 +45,11 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
   Bei Masken ändert sich nur der Name, ihre `.jvi` heißt weiter wie bisher.
 - **Punkte** eines Polygons als `(x,y)(x,y)(x,y)`, 3 bis 255 Stück, nie negativ. Die Größe folgt daraus.
 - **Winkel** in Grad gegen den Uhrzeigersinn: 0 rechts, 90 oben, 180 links. Der Pool kennt nur gerade Zahlen.
+- **Linienart:** durchgezogen, gestrichelt und weitere Muster zur Auswahl. Bei "eigenes Muster" kommt eine Zeile mit
+  16 Ziffern dazu, 1 für einen Pixel Linie, 0 für eine Lücke.
+- **Bargraph:** "Wächst" stellt die Richtung ein, "Nur Strich statt Fläche" zeigt den Wert als Strich.
+- **Listen:** Jeder Eintrag ist ein Objekt und hat eine eigene Zeile, "Weiterer Eintrag" hängt einen an, "keine" nimmt ihn heraus.
+- **Animation:** Jedes Kind ist ein Bild. Reichte sie bis zum letzten Bild, gilt das auch nach dem Einfügen oder Entfernen.
 - **Aux-Zeiger:** Ziel und Art sind wählbar. Bei "das eigene Working Set" muss das Ziel leer sein.
 
 ## Verschieben und auswählen
@@ -58,7 +63,7 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 
 - Gezeichnetes aus dem Menü *Einfügen* kommt dorthin, wo als Nächstes in die Maske geklickt wird. Elternobjekt wird das
   vorderste Objekt unter dem Klick, das so ein Kind haben darf (Tabelle A.2, VT-Version). Softkeys, Variablen, Schriften,
-  Linien und Füllungen entstehen sofort.
+  Linien und Füllungen entstehen sofort. Was es in der VT-Version des Projekts nicht gibt, fehlt im Menü.
 - Schrift und Linienart sind die im Projekt am meisten verwendeten. Bestehende IDs ändern sich nie.
 - Entf nimmt die gewählte Stelle heraus. Verwendet das Objekt danach niemand mehr, wird es mit seinem Inhalt gelöscht.
   Schriften, Variablen, Bilder, Makros und Ziele von Zeigern bleiben. Unbenutztes ohne Lage wird direkt gelöscht, Benutztes nicht.
@@ -88,7 +93,13 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 
 ## Masken
 
-- *Einfügen* legt Daten-, Alarm- und Soft Key Masks an. Strg+C/V kopiert eine Maske mit Inhalt, ihre Soft Key Mask bleibt gemeinsam.
+- *Einfügen* legt Daten-, Alarm- und Soft Key Masks an, ab VT-Version 4 auch Window Masks und Key Groups. Strg+C/V kopiert eine Maske mit Inhalt, ihre Soft Key Mask bleibt gemeinsam.
+- Window Mask und Key Group bekommen gleich einen Text als Namen, die Key Group auch ihre erste Taste. Weitere Tasten
+  kommen in die gewählte Key Group.
+- Ein freies Fenster hat 1 bis 2 Spalten und 1 bis 6 Zeilen. Die anderen Fenstertypen legen Größe und Inhalt fest, was
+  noch fehlt, steht unten als Fehler. Solche Fenster zeichnet das Terminal selbst, im Reiter Maske bleiben sie leer.
+- Eine kopierte Window Mask oder Key Group behält Name, Titel und Symbol des Originals. In andere Projekte lassen sich
+  beide nicht kopieren.
 - Die Startmaske wird am Working Set gewählt.
 - Startmaske, verwendete Masken und das Working Set lassen sich nicht löschen, der Grund wird genannt.
 - Beim Löschen einer Maske bleibt ihre `.jvi` im Ordner liegen. Vorhandene Dateien werden nie überschrieben.
@@ -111,5 +122,4 @@ dabei nicht, sonst wird abgebrochen.
 
 ## Noch nicht möglich
 
-Window Mask, Key Group, Input List, Output List, Input Boolean, Animation, Scaled Graphic und Auxiliary-Objekte lassen
-sich ansehen und ändern, aber noch nicht neu anlegen.
+Scaled Graphic und Auxiliary-Objekte lassen sich ansehen und ändern, aber noch nicht neu anlegen.

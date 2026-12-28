@@ -7,13 +7,23 @@ import uuid
 
 from . import structure
 from .edit import replace_values
-from .fields import EditError
+from .fields import EditError, encode_text
 from .language import tr
 from .project import mask_file
 
 # Projektklasse: Titel im Menue, Objekttyp, MaskType im Projekt
-KINDS = {"CDataMask": ("Datenmaske", 1, 1), "CAlarmMask": ("Alarmmaske", 2, 0), "CSoftKeyMask": ("Soft Key Mask", 4, 2)}
-BASES = {"CDataMask": "DataMask", "CAlarmMask": "AlarmMask", "CSoftKeyMask": "SoftKeyMask"}
+KINDS = {"CDataMask": ("Datenmaske", 1, 1), "CAlarmMask": ("Alarmmaske", 2, 0), "CSoftKeyMask": ("Soft Key Mask", 4, 2),
+         "CWindowMask": ("Fenster (Window Mask)", 34, 4), "CKeyGroup": ("Tastengruppe (Key Group)", 35, 5)}
+BASES = {"CDataMask": "DataMask", "CAlarmMask": "AlarmMask", "CSoftKeyMask": "SoftKeyMask", "CWindowMask": "WindowMask", "CKeyGroup": "KeyGroup"}
+LINKS = {"soft_key_mask": "SoftKeyMask", "active_mask": "ActiveMask"}  # Verweis im Pool -> Eigenschaft in der .jvi
+WINDOW_LINKS = {"name": "WindowNameObjectID", "title": "WindowTitleObjectID", "icon": "WindowIconObjectID"}
+KEY_LINKS = {"name": "KeyGroupNameObjectID", "icon": "KeyGroupIconObjectID"}
+
+
+def link_property(cls: str, key: str, slot=-1) -> str:
+    if slot >= 0:
+        return f"WindowRefObjectID{slot + 1}"
+    return {"CWindowMask": WINDOW_LINKS, "CKeyGroup": KEY_LINKS}.get(cls, LINKS)[key]
 
 
 def _object_xml(cls: str, oid: int, name: str, path: str) -> str:
@@ -52,12 +62,16 @@ def _add_item(data: bytes, path: str) -> bytes:
 
 
 def insert(document, cls: str) -> tuple[dict, int]:
-    """Leere Maske. Masse, Sprachen und Hintergrund kommen von einer vorhandenen Maske."""
-    from .objects import free_id, free_name
+    """Leere Maske. Masse, Sprachen und Hintergrund kommen von einer vorhandenen Maske.
+
+    Fenster und Tastengruppe brauchen einen Text als Namen, die Tastengruppe dazu mindestens eine Taste. Beides entsteht mit."""
+    from .objects import KINDS as OBJECTS
+    from .objects import check_version, free_id, free_name, new_object
+    check_version(document, KINDS[cls][1])
     files = dict(document.files)
     start = next(obj["active_mask"] for obj in document.pool if obj.type == 0)
     same = [src for src in document.sources.values() if src.cls == cls]
-    others = [src for src in document.sources.values() if src.cls in KINDS]
+    others = [src for src in document.sources.values() if src.cls in ("CDataMask", "CAlarmMask", "CSoftKeyMask")]
     model = document.sources[start] if cls == "CDataMask" and start in document.sources else next(iter([*same, *others]), None)
     if model is None:
         raise EditError(tr("Das Projekt hat noch keine Maske als Vorlage"))
@@ -69,11 +83,36 @@ def insert(document, cls: str) -> tuple[dict, int]:
         values["Width"] = document.sizes["mask"][0] + 2 * document.sizes["key"][0]
     elif model.cls != cls:
         values |= {"Width": document.sizes["mask"][0], "Height": document.sizes["mask"][1]}
+    jop = document.path.with_suffix(".jop")
+    if cls in ("CWindowMask", "CKeyGroup"):
+        taken = [oid]
+        text = new_object(document, files, OBJECTS["COutputText"], taken)
+        shown = encode_text("Window" if cls == "CWindowMask" else "Keys")
+        files[jop] = replace_values(files[jop], text, {"Text": shown, "Value": shown})
+        links = dict.fromkeys([*WINDOW_LINKS.values(), *KEY_LINKS.values(), "WindowRefObjectID1", "WindowRefObjectID2"], -1)
+        values |= links | {link_property(cls, "name"): text, "WindowType": 0, "CellFormat": 1, "Available": 1, "Transparent": 0}
+        data = _with_icon(data)
+        if cls == "CWindowMask":
+            values |= {"Width": 240, "Height": 80}
+        else:
+            values["Width"] = document.sizes["mask"][0] + 2 * document.sizes["key"][0]
+            key = new_object(document, files, OBJECTS["CSoftKey"], taken)
+            number = structure.free_component_id(data)
+            data = structure.add_component(data, structure.component(number, "CSoftKey", "SoftKey", key, 0, 0, 0, 0))
     data = replace_values(data, None, {f"General.{key}": str(value) for key, value in values.items()})
     path = new_file(document, files, name, data)
-    jop = document.path.with_suffix(".jop")
     files[jop] = structure.add_object(files[jop], _object_xml(cls, oid, name, path))
     return files, oid
+
+
+def _with_icon(data: bytes) -> bytes:
+    """Aeltere .jvi kennen das Symbol der Tastengruppe noch nicht."""
+    if b'"KeyGroupIconObjectID"' in data:
+        return data
+    found = re.search(rb'[ \t]*<Property Name="KeyGroupNameObjectID">.*?</Property>\r?\n', data, re.S)
+    if not found:
+        raise EditError(tr("Eigenschaft {missing} fehlt in der Projektdatei", missing="KeyGroupNameObjectID"))
+    return data[:found.end()] + found[0].replace(b"KeyGroupName", b"KeyGroupIcon") + data[found.end():]
 
 
 def copy(document, files: dict, src, ids: dict[int, int], name: str, xml: str) -> str:
@@ -99,7 +138,7 @@ def drop(document, files: dict, src):
 
 
 def set_link(document, src, prop: str, target: int) -> dict:
-    """Soft Key Mask einer Maske oder Startmaske des Working Sets. Die steht auch in der .jvp."""
+    """Verweis, der in der .jvi steht. Die Startmaske des Working Sets steht auch in der .jvp."""
     path = mask_file(document.path.parent, src)
     files = {**document.files, path: replace_values(document.files[path], None, {f"General.{prop}": str(target)})}
     if prop == "ActiveMask":

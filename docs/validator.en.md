@@ -87,6 +87,7 @@ Where the standard leaves room, the following applies:
 | Odd number of keys in the Soft Key Mask, from 3 on | Warning | not a violation. If the keys are arranged in pairs, one has no partner. Empty Object Pointers count here |
 | Manufacturer-specific font type | Warning | permitted (Table B.46) |
 | Background colour of Aux objects too high | Warning | |
+| Auxiliary Function and Input Type 1 (AUX-O, types 29 and 30) from VT version 3 on | Warning | the terminal ignores them, AUX-N (types 31 and 32) applies. In version 2 it is the other way round, AUX-N is an error there |
 | Auxiliary function type 31 | Warning | does not describe a function |
 | "Change Attribute" on an attribute that does not exist or is read-only, or with a value that is not allowed | Error | tables in Annex B |
 

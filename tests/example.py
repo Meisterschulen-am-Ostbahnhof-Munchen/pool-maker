@@ -22,7 +22,7 @@ from poolmaker.templates import GREY, Raw, coded, properties  # noqa: E402
 MASK, KEY = 480, 80
 VERSION = 'ProductVersion="5.7.2.6664"'  # fehlt sie in einer Datei, gilt das Projekt als veraltet
 _XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-_PLATFORM = {3: 8, 4: 9, 5: 14, 6: 15}
+_PLATFORM = {2: 6, 3: 8, 4: 9, 5: 14, 6: 15}
 
 
 def _sheet(name: str, values: dict, tabs: str) -> list[str]:
@@ -168,6 +168,26 @@ def build(folder: Path, vt=4) -> Path:
                       ("Bargraph", 10, 260)):
         add(key, second, x, y, variable=value, fill=fill)
     document.insert_picture(pictures.prepare(_drop(), "Tropfen", 40, 8, True), second, 230, 260)
+
+    # Dritte Maske: Eingaben mit Auswahl. Fenster, Tastengruppe und Animation gibt es erst in spaeteren VT-Versionen
+    font = next(oid for oid, src in document.sources.items() if src.cls == "CFontStyle")
+    add("CCheckBox", third, 10, 60, "InputBoolean_J1", foreground=font)
+    entries = [add("COutputText", None, name=f"OutputString_L{number}", text=f"Wahl {number}") for number in (1, 2)]
+    for key, y in (("CInputList", 110), *((("COutputList", 160),) if vt >= 4 else ())):
+        oid = add(key, third, 10, y, f"{key[1:]}_L1")
+        for entry in entries:
+            document.change(oid, next(f for f in references(document, oid) if f.slot == len(document.objects[oid]["items"])), document.name(entry))
+    dotted = add("CLineStyle", None, name="LineAttributes_Muster")
+    document.change(dotted, next(f for f in document.fields(dotted) if f.prop == "Style"), "eigenes Muster")
+    document.change(add("CLine", third, 10, 220, "Line_Muster", (200, 1)), references(document, max(
+        oid for oid, src in document.sources.items() if src.name == "Line_Muster"))[0], "LineAttributes_Muster")
+    if vt >= 4:
+        add("COutputNumber", add("CWindowMask", None, name="WindowMask_W1"), 5, 5, "OutputNumber_W1")
+        add("CKeyGroup", None, name="KeyGroup_K1")
+    if vt >= 5:
+        film = add("CAnimation", third, 250, 60, "Animation_B1")
+        add("CRectangle", film, 0, 0, "Rectangle_B1", (90, 90))
+        add("CEllipse", film, 0, 0, "Ellipse_B2", (90, 90))
     document.save()
     _zoom(document, [oid for oid, src in document.sources.items() if src.name in (
         "OutputNumber_N1", "OutputNumber_N2", "InputNumber_I1", "InputString_S1")])
@@ -185,7 +205,7 @@ def _zoom(document, oids: list[int]):
 
 def workspaces(folder: Path):
     """Die Projekte, mit denen die Pruefungen arbeiten: je VT-Version ein gefuelltes und ein fast leeres."""
-    for name, vt in (("Workspace", 4), ("Workspace_VT3", 3), ("Workspace_VT5", 5), ("Workspace_VT6", 6)):
+    for name, vt in (("Workspace", 4), ("Workspace_VT2", 2), ("Workspace_VT3", 3), ("Workspace_VT5", 5), ("Workspace_VT6", 6)):
         build(folder / name / "DefaultPool", vt)
     document = Document(empty(folder / "Workspace_Empty" / "DefaultPool"))
     document.insert("COutputText", 0, 2, 30)  # ein Working Set braucht mindestens ein Kind

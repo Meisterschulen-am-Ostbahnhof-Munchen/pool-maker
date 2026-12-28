@@ -11,10 +11,11 @@ from pathlib import Path
 from . import masks, structure
 from .edit import locate, replace_values
 from .fields import EditError, Field, place_values
-from .iop import TYPES
+from .iop import SINCE, TYPES
 from .language import tr
 from .project import mask_file
 from .relations import CHILDREN
+from .validate import WINDOW_REFS, WINDOW_TYPES
 from .templates import label, template
 
 
@@ -40,6 +41,9 @@ KINDS = {kind.key: kind for kind in (
     Kind("COutputNumber", "Zahl", 12, 12000, "OutputNumber", ("CFontStyle",)),
     Kind("CInputText", "Texteingabe", 8, 8000, "InputString", ("CFontStyle",)),
     Kind("CInputNumber", "Zahleneingabe", 9, 9000, "InputNumber", ("CFontStyle",)),
+    Kind("CCheckBox", "Ja/Nein-Eingabe (Input Boolean)", 7, 7000, "InputBoolean", ("CFontStyle",)),
+    Kind("CInputList", "Auswahlliste (Input List)", 10, 10000, "InputList"),
+    Kind("COutputList", "Ausgabeliste (Output List)", 37, 37000, "OutputList"),
     Kind("CLine", "Linie", 13, 13000, "Line", ("CLineStyle",)),
     Kind("CRectangle", "Rechteck", 14, 14000, "Rectangle", ("CLineStyle",)),
     Kind("CEllipse", "Ellipse", 15, 15000, "Ellipse", ("CLineStyle",)),
@@ -47,6 +51,7 @@ KINDS = {kind.key: kind for kind in (
     Kind("CMeter", "Meter", 17, 17000, "Meter"),
     Kind("Bargraph", "Bargraph", 18, 18000, "Bargraph"),
     Kind("CArc", "Arched Bargraph", 19, 19000, "ArchedBargraph"),
+    Kind("CAnimation", "Animation", 44, 44000, "Animation"),
     Kind("CPointer", "Object Pointer", 27, 27000, "ObjectPointer"),
     Kind("CSoftKey", "Softkey", 5, 5000, "SoftKey"),
     Kind("CNumberVariable", "Zahlenvariable", 21, 21000, "NumberVariable"),
@@ -57,7 +62,7 @@ KINDS = {kind.key: kind for kind in (
     Kind("CMacro", "Makro", 28, 1, "Macro"),
 )}
 FIRST = {kind.type: kind.first for kind in KINDS.values()} | {20: 20000, 47: 47000}
-DRAWN = [key for key, kind in KINDS.items() if kind.type < 21 and kind.type != 5 or kind.type == 27]
+DRAWN = [key for key, kind in KINDS.items() if kind.type < 21 and kind.type != 5 or kind.type in (27, 37, 44)]
 
 _LINES = ("line", "Linienart", ("CLineStyle",), False)
 _FILL = ("fill", "Füllung", ("CFillStyle",), True)
@@ -66,6 +71,10 @@ _NUMBER = ("variable", "Variable", ("CNumberVariable",), True)
 _TARGET = ("target_variable", "Variable für den Zielwert", ("CNumberVariable",), True)
 _STRING = ("variable", "Variable", ("CStringVariable",), True)
 _KEYS = ("soft_key_mask", "Soft Key Mask", ("CSoftKeyMask",), True)
+_NAMED = ("name", "Angezeigter Name", ("COutputText", "CPointer"), False)
+_ICON = ("icon", "Symbol", ("CGroup", "COutputText", "COutputNumber", "CLine", "CRectangle", "CEllipse", "CPolygon", "CMeter", "Bargraph", "CArc", "CImage",
+                            "CPointer", "CGraphicsContext", "COutputList"), True)
+WINDOW_PARTS = {12: "COutputNumber", 11: "COutputText", 9: "CInputNumber", 8: "CInputText", 18: "Bargraph", 6: "CButton"}
 # Verweise je Projektklasse: Feld im Pool, Titel, Klassen des Ziels, leer erlaubt
 REFERENCES = {
     "COutputText": (_FONT, _STRING), "COutputNumber": (_FONT, _NUMBER), "CInputNumber": (_FONT, _NUMBER),
@@ -74,6 +83,8 @@ REFERENCES = {
     "CDataMask": (_KEYS,), "CAlarmMask": (_KEYS,),
     "CWorkingSet": (("active_mask", "Startmaske", ("CDataMask", "CAlarmMask"), False),),
     "Bargraph": (_NUMBER, _TARGET), "CArc": (_NUMBER, _TARGET), "CMeter": (_NUMBER,), "CPointer": (("target", "Ziel", (), True),),
+    "CCheckBox": (("foreground", "Schriftart", ("CFontStyle",), False), _NUMBER), "CInputList": (_NUMBER,), "COutputList": (_NUMBER,),
+    "CWindowMask": (_NAMED, ("title", "Titel", ("COutputText", "CPointer"), True), _ICON), "CKeyGroup": (_NAMED, _ICON),
     "CAuxPointer": (("target", "Ziel", ("CAuxFunction", "CAuxInput"), True),),
 }
 NONE = "keine"
@@ -120,6 +131,12 @@ def check_parent(document, parent: int, kinds):
         if refused is not None:
             raise EditError(tr("{value} ist in {name} ({type_name}) nicht erlaubt", value=TYPES[kind][0], name=document.name(refused),
                                type_name=document.objects[refused].type_name))
+
+
+def check_version(document, kind: int):
+    if SINCE.get(kind, 2) > document.vt:
+        raise EditError(tr("{type_name} gibt es erst ab VT-Version {since}, das Projekt ist für Version {vt}", type_name=TYPES[kind][0],
+                           since=SINCE[kind], vt=document.vt))
 
 
 def free_id(document, kind: int, taken=()) -> int:
@@ -172,12 +189,28 @@ def new_object(document, files: dict, kind: Kind, taken: list[int]) -> int:
 
 def label_of(cls: str) -> str:
     """So heissen Kinder dieser Klasse in der Projektdatei."""
-    return {"CGroup": "Group", "COutputText": "Text", "COutputNumber": "Text", "CInputText": "Edit", "CInputNumber": "Edit"}.get(cls, cls[1:])
+    return {"CGroup": "Group", "COutputText": "Text", "COutputNumber": "Text", "CInputText": "Edit", "CInputNumber": "Edit",
+            "CCheckBox": "Checkbox"}.get(cls, cls[1:])
 
 
 def add_proxy(document, data: bytes, parent: int, label: str, oid: int, left: int, top: int) -> bytes:
     data, number = structure.new_proxy(data, label, oid, left, top, document.reserved)
     return structure.add_ref(data, parent, number)
+
+
+def _count(data: bytes, oid: int) -> int:
+    """Kinder eines Objekts nach dem Stand in der .jop."""
+    return len(re.findall(r'<Object JVS-ID="\d{7,}"\s*/>', structure.objects_xml(data)[oid]))
+
+
+def _pictures(data: bytes, oid: int, before: int) -> bytes:
+    """Eine Animation nennt ihr erstes und letztes Bild. Lief sie bis zum letzten Kind, tut sie das auch danach."""
+    end, spans = max(_count(data, oid) - 1, 0), locate(data, oid)
+    now = {key: int(data[slice(*spans[key][:2])]) for key in ("IndexFirstChild", "IndexLastChild", "IndexDefaultChild")}
+    new = {key: min(value, end) for key, value in now.items()}
+    if now["IndexLastChild"] == max(before - 1, 0):
+        new["IndexLastChild"] = end
+    return replace_values(data, oid, {key: str(value) for key, value in new.items() if value != now[key]})
 
 
 def place(document, files: dict, cls: str, label: str, oid: int, parent: int, x: int, y: int):
@@ -187,20 +220,24 @@ def place(document, files: dict, cls: str, label: str, oid: int, parent: int, x:
     left, top = int(values["Proxy.Left"]), int(values["Proxy.Top"])
     jop = _jop(document)
     if "Model.Path" not in src.props:
+        before = _count(files[jop], parent) if src.cls == "CAnimation" else 0
         files[jop] = add_proxy(document, files[jop], parent, label, oid, left, top)
+        if src.cls == "CAnimation":
+            files[jop] = _pictures(files[jop], parent, before)
         return
     path = mask_file(document.path.parent, src)
     data = files[path]
     ids = structure.component_ids(data)
     orders = [int(data[slice(*locate(data, key, True)["ZOrder"][:2])]) for key in ids]
     key = structure.free_component_id(data)
-    designator = len(ids) if src.cls == "CSoftKeyMask" else None
+    designator = len(ids) if src.cls in ("CSoftKeyMask", "CKeyGroup") else None
     files[path] = structure.add_component(data, structure.component(key, cls, label, oid, left, top, max(orders, default=-1) + 1, designator))
 
 
 def insert(document, key: str, parent: int | None, x=0, y=0) -> tuple[dict, int]:
     """Neues Objekt, mit parent gleich als dessen Kind. Liefert Dateien und ID."""
     kind, files = KINDS[key], dict(document.files)
+    check_version(document, kind.type)
     if parent is not None:
         check_parent(document, parent, [kind.type])
     oid = new_object(document, files, kind, [])
@@ -250,9 +287,12 @@ def remove_places(document, places: list[tuple[int, int]]) -> tuple[dict, list[i
         targets.insert(0, placement.target)
         if placement.file is None:
             jop = _jop(document)
+            before = _count(files[jop], parent) if src.cls == "CAnimation" else 0
             files[jop] = structure.remove_object(structure.replace_ref(files[jop], parent, int(placement.key), None), int(placement.key))
+            if src.cls == "CAnimation":
+                files[jop] = _pictures(files[jop], parent, before)
         else:
-            if src.cls == "CSoftKeyMask":
+            if src.cls in ("CSoftKeyMask", "CKeyGroup"):
                 files[placement.file] = _close_gap(files[placement.file], slot)
             files[placement.file] = structure.remove_component(files[placement.file], placement.key)
     dead = _orphans(document, targets, gone)
@@ -337,17 +377,42 @@ def rename(document, oid: int, name: str) -> dict:
 def references(document, oid: int) -> list[Field]:
     """Verweise, die sich aendern lassen, mit den moeglichen Zielen als Auswahl."""
     src, found = document.sources[oid], []
-    for key, title, classes, empty in REFERENCES.get(_kind_of(src), ()):
+    entries = [(*entry, -1) for entry in REFERENCES.get(_kind_of(src), ())]
+    if src.cls in ("CInputList", "COutputList"):
+        count = len(src.children)
+        entries += [("items", tr("Eintrag {number}", number=slot + 1) if slot < count else tr("Weiterer Eintrag"), None, True, slot)
+                    for slot in range(min(count + 1, 255))]
+    if src.cls == "CWindowMask":
+        kind = int(src.mask["WindowType"])
+        entries += [("refs", tr("Inhalt {number}", number=slot + 1), (WINDOW_PARTS[WINDOW_TYPES[kind][slot]],), True, slot)
+                    for slot in range(WINDOW_REFS.get(kind, 0))]
+    for key, title, classes, empty, slot in entries:
+        if src.cls in MASKS and masks.link_property(src.cls, key, slot) not in src.mask:
+            continue
         if classes:
-            targets = [i for i, s in document.sources.items() if s.cls in classes]
+            targets = [i for i, s in document.sources.items() if _kind_of(s) in classes]
+        elif classes is None:  # was als Kind erlaubt ist, aber keine Liste in sich selbst
+            targets = [i for i, o in document.objects.items() if i != oid and CHILDREN[document.objects[oid].type].get(o.type, 99) <= document.vt]
         else:
             targets = [i for i, o in document.objects.items() if i != oid and (o.type in range(3, 21) or o.type in (31, 32, 36, 37, 44, 48))
                        and o.type != 4]
         names = Counter(document.name(i) for i in targets)
         pairs = [(str(i), document.name(i) if names[document.name(i)] == 1 else f"{document.name(i)} ({i})") for i in targets]
         pairs.sort(key=lambda pair: pair[1].lower())
-        found.append(Field(key, title, "", "ref", choices=((("-1", tr(NONE)),) if empty else ()) + tuple(pairs)))
+        found.append(Field(key, title, "", "ref", choices=((("-1", tr(NONE)),) if empty else ()) + tuple(pairs), slot=slot))
     return found
+
+
+def _set_entry(document, data: bytes, src, slot: int, target: int) -> bytes:
+    """Eintrag einer Liste setzen, anhaengen oder herausnehmen (target < 0). Im Projekt liegt er wie ein Kind an 0, 0."""
+    old = int(src.children[slot].key) if slot < len(src.children) else None
+    if target < 0:
+        return data if old is None else structure.remove_object(structure.replace_ref(data, src.id, old, None), old)
+    label = label_of(document.sources[target].cls)
+    if old is None:
+        return add_proxy(document, data, src.id, label, target, 0, 0)
+    data, number = structure.new_proxy(data, label, target, 0, 0, document.reserved)
+    return structure.remove_object(structure.replace_ref(data, src.id, old, number), old)
 
 
 def set_reference(document, oid: int, field: Field, text: str) -> dict:
@@ -355,10 +420,12 @@ def set_reference(document, oid: int, field: Field, text: str) -> dict:
     if target is None:
         raise EditError(tr("{label}: \"{text}\" gibt es nicht", label=field.label, text=text))
     src, jop = document.sources[oid], _jop(document)
-    classes = next(entry[2] for entry in REFERENCES[_kind_of(src)] if entry[0] == field.key)
     if src.cls in MASKS:
-        return masks.set_link(document, src, {"soft_key_mask": "SoftKeyMask", "active_mask": "ActiveMask"}[field.key], target)
+        return masks.set_link(document, src, masks.link_property(src.cls, field.key, field.slot), target)
     data = document.files[jop]
+    if field.slot >= 0:
+        return {**document.files, jop: _set_entry(document, data, src, field.slot, target)}
+    classes = next(entry[2] for entry in REFERENCES[_kind_of(src)] if entry[0] == field.key)
     if _kind_of(src) in ("Bargraph", "CArc"):
         prop = {"variable": "PosValVariableObjectID", "target_variable": "TargetValVariableObjectID"}[field.key]
         data = replace_values(data, oid, {prop: str(target)})

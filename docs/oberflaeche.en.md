@@ -45,6 +45,11 @@ entry, the layout from `JVER.xml` applies.
   changed. For masks only the name changes, their `.jvi` keeps its file name.
 - **Points** of a polygon as `(x,y)(x,y)(x,y)`, 3 to 255 of them, never negative. The size follows from them.
 - **Angles** in degrees, counter-clockwise: 0 right, 90 top, 180 left. The pool only stores even numbers.
+- **Line style:** solid, dashed and other patterns to choose from. With "own pattern" there is an additional row with
+  16 digits, 1 for a pixel of line, 0 for a gap.
+- **Bar graph:** "Grows" sets the direction, "Line only, not filled" shows the value as a line.
+- **Lists:** every item is an object and has its own row, "Another item" appends one, "none" removes it.
+- **Animation:** every child is a frame. If it ran up to the last frame, it still does after inserting or removing one.
 - **Auxiliary pointers:** target and type can be selected. With "own Working Set" the target must be empty.
 
 ## Moving and selecting
@@ -58,7 +63,7 @@ entry, the layout from `JVER.xml` applies.
 
 - Visible objects from the *Insert* menu go where you click in the mask next. The parent is the frontmost object under
   the click that may have such a child (Table A.2, VT version). Soft keys, variables, fonts, lines and fills are
-  created immediately.
+  created immediately. Whatever does not exist in the VT version of the project is missing from the menu.
 - Font and line style are the ones used most in the project. Existing IDs never change.
 - Del removes the object from the selected location. If nothing uses it any more, it is deleted with its content.
   Fonts, variables, pictures, macros and pointer targets are kept. Unused objects without a position are deleted
@@ -89,7 +94,12 @@ entry, the layout from `JVER.xml` applies.
 
 ## Masks
 
-- *Insert* creates Data, Alarm and Soft Key Masks. Ctrl+C/V copies a mask with its content, its Soft Key Mask is shared.
+- *Insert* creates Data, Alarm and Soft Key Masks, from VT version 4 on also Window Masks and Key Groups. Ctrl+C/V copies a mask with its content, its Soft Key Mask is shared.
+- A new Window Mask or Key Group comes with a text as its name, the Key Group also with its first key. Further keys go
+  into the selected Key Group.
+- A free window has 1 to 2 columns and 1 to 6 rows. The other window types define size and content, whatever is still
+  missing is shown as an error below. The terminal draws such windows itself, they stay empty in the Mask tab.
+- A copied Window Mask or Key Group keeps the name, title and icon of the original. Neither can be copied to other projects.
 - The start mask is selected at the Working Set.
 - The start mask, masks in use and the Working Set cannot be deleted, the reason is given.
 - When a mask is deleted, its `.jvi` remains in the folder. Existing files are never overwritten.
@@ -112,5 +122,4 @@ otherwise the command is aborted.
 
 ## Not possible yet
 
-Window Mask, Key Group, Input List, Output List, Input Boolean, Animation, Scaled Graphic and Auxiliary objects can be
-viewed and changed, but not created yet.
+Scaled Graphic and Auxiliary objects can be viewed and changed, but not created yet.

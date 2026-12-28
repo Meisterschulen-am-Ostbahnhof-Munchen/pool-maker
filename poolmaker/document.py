@@ -15,7 +15,7 @@ from .fields import PLACE, PLACED, Field, changes, current, fields_of, place_val
 from .generator import Generator
 from .iop import TYPES, VTObject, parse, serialize
 from .language import Word, tr
-from .project import load, mask_file
+from .project import PLATFORMS, load, mask_file
 from .render import Renderer, decode
 from .settings import Settings, SettingsError, load_settings, save_settings
 from .relations import COMMANDS, GRAPHICS_REFS, split_commands
@@ -23,7 +23,6 @@ from .symbols import project_sizes
 from .terminal import FONTS, STYLES, TerminalError
 from .validate import LABELS, LEVELS, NULL, REFS, Finding, names_from_header, validate
 
-PLATFORMS = {8: 3, 9: 4, 14: 5, 15: 6}
 FIELDS = {**LABELS, "width": "Breite", "height": "Höhe", "background": "Hintergrundfarbe", "border": "Rahmenfarbe",
           "color": "Farbe", "target_color": "Farbe des Zielwerts", "needle": "Zeigerfarbe", "arc": "Farbe der Skala",
           "transparency": "Transparenzfarbe", "text": "Text", "min": "Minimum", "max": "Maximum", "offset": "Offset",
@@ -31,7 +30,7 @@ FIELDS = {**LABELS, "width": "Breite", "height": "Höhe", "background": "Hinterg
           "priority": "Priorität", "acoustic": "Signalton", "ticks": "Skalenstriche", "bar_width": "Balkenbreite",
           "target_value": "Zielwert", "art": "Linienmuster", "direction": "Richtung", "suppression": "Seiten ohne Linie",
           "actual_width": "Bildbreite", "actual_height": "Bildhöhe", "data": "Daten", "foreground": "Vordergrund",
-          "macros": "Makros", "items": "Einträge", "languages": "Sprachen", "function": "Funktion", "labels": "Beschriftungen"}
+          "macros": "Makros", "items": "Einträge", "languages": "Sprachen", "function": "Funktion", "columns": "Spalten", "rows": "Zeilen", "window_type": "Fenstertyp", "labels": "Beschriftungen"}
 COLOR_KEYS = {"background", "border", "color", "target_color", "needle", "arc", "transparency"}
 
 
@@ -178,6 +177,8 @@ class Document:
     def reference(self, oid: int, field: Field) -> str:
         """Der Verweis, wie er in der Auswahl steht."""
         raw = self.objects[oid][field.key]
+        if field.slot >= 0:
+            raw = raw[field.slot][0] if field.slot < len(raw) else NULL
         return dict(field.choices).get("-1" if raw == NULL else str(raw), self.name(raw) if raw != NULL else tr(objects.NONE))
 
     def insert(self, key: str, parent: int | None = None, x=0, y=0) -> int:
@@ -437,10 +438,11 @@ class Document:
         seen, todo, found = {oid}, [oid], []
         while todo:
             for user, word in self.users.get(todo.pop(), ()):
-                if user not in seen and not word.startswith("Makro"):
+                # Name, Titel und Inhalt nach Fenstertyp zeichnet erst das Terminal
+                if user not in seen and not word.startswith("Makro") and (self.objects[user].type != 34 or word == "Kind"):
                     seen.add(user)
                     todo.append(user)
-                    if self.objects[user].type in (1, 2):
+                    if self.objects[user].type in (1, 2, 34):
                         found.append(user)
         return sorted(found)
 
@@ -452,7 +454,9 @@ class Document:
             for parent, slot, x, y in self.places(oid):
                 rows.append(Row(tr("Lage in {name}", name=self.name(parent)), f"{x}, {y}", field=PLACE, value=f"{x}, {y}", place=(parent, slot)))
         fields = self.fields(oid)
-        refs = {field.key: field for field in objects.references(self, oid)} if self.is_project else {}
+        every = objects.references(self, oid) if self.is_project else []
+        refs = {field.key: field for field in every if field.slot < 0}
+        slots = [field for field in every if field.slot >= 0]
         for key, value in obj.values.items():
             label = tr(FIELDS.get(key, key))
             mine = [field for field in fields if field.key == key]
@@ -460,7 +464,7 @@ class Document:
                 now = current(field, self.sources[oid], obj)
                 rows.append(Row(field.label, (tr("ja") if now else tr("nein")) if field.kind == "bool" else now,
                                 color=int(now) if field.kind == "color" else None, field=field, value=now))
-            if mine:
+            if mine or key == "rows" and any(field.prop == "CellFormat" for field in fields):  # steht schon bei den Spalten
                 continue
             if key in refs:
                 now = self.reference(oid, refs[key])
@@ -473,6 +477,10 @@ class Document:
                 rows += [Row(title, text, color, target, field, now) for field, title, text, now, target, color in macro_edit.event_rows(self, oid)]
             elif key == "macros":
                 rows += [Row(macro_edit.event_title(event), self.name(macro), target=macro) for event, macro in macros(obj)]
+            elif slots and key == slots[0].key:
+                for field in slots:
+                    now, target = self.reference(oid, field), value[field.slot][0] if field.slot < len(value) else NULL
+                    rows.append(Row(field.label, now, target=None if target == NULL else target, field=field, value=now))
             elif key in ("children", "items", "refs"):
                 for item in value:
                     place = tr("  an {item}, {item2}", item=item[1], item2=item[2]) if len(item) > 2 else ""

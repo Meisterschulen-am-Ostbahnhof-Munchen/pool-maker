@@ -18,6 +18,9 @@ from tests.lab import lab, oid  # noqa: E402
 failed = 0
 
 
+AUX_O = {("W", oid(29), None), ("W", oid(30), None)}  # der Laborpool enthaelt sie immer, ab VT3 gibt es dafuer eine Warnung
+
+
 def check(name, want, changes=(), extra=(), vt=6, terminal=None):
     """want: Menge aus (Stufe, Objekt, Nummer)"""
     global failed
@@ -25,6 +28,7 @@ def check(name, want, changes=(), extra=(), vt=6, terminal=None):
     pool = lab(vt)
     for kind, key, value in changes:
         next(o for o in pool if o.type == kind).values[key] = value
+    want = want | (AUX_O if vt > 2 else set())
     found = {(LEVELS[f.level][0], f.object_id, f.code) for f in validate(serialize(pool + list(extra)), vt, terminal=terminal)}
     failed += found != want
     print(f"{'ok    ' if found == want else 'FEHLER'} {name}" + ("" if found == want else f": {found} statt {want}"))
@@ -52,6 +56,8 @@ def chain(count):
 
 for version in range(2, 7):
     check(f"Laborpool VT{version}", set(), vt=version)
+
+check("Aux-Zeiger auf AUX-O", {("F", oid(33), 50)}, [(33, "target", oid(29))])
 
 SHOW = command(160, oid(3), 1, form="HB")
 HARMLESS = command(163, 1)
@@ -185,6 +191,7 @@ for name, text, fine in (
 
 def check_update(name, before, after, *update, pool=None, terminal=None):
     global failed
+    before = before | AUX_O
     parts = validate_update(serialize(pool or lab(6)), serialize(list(update)), terminal=terminal)[:2]
     found = tuple({(LEVELS[f.level][0], f.object_id, f.code) for f in part} for part in parts)
     failed += found != (before, after)

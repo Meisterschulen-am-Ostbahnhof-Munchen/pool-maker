@@ -26,7 +26,7 @@ from poolmaker.document import Document, links, macros as macros_of  # noqa: E40
 from poolmaker.edit import EditError  # noqa: E402
 from poolmaker.fields import FIELDS, PLACED, current, options  # noqa: E402
 from poolmaker.generator import FONT_SIZES, Generator, Unsupported  # noqa: E402
-from poolmaker.iop import TYPES, VTObject  # noqa: E402
+from poolmaker.iop import SINCE, TYPES, VTObject  # noqa: E402
 from poolmaker.objects import DRAWN, KINDS, NAME, accepts, references  # noqa: E402
 from poolmaker.palette import PALETTE, color_index  # noqa: E402
 from poolmaker.project import load  # noqa: E402
@@ -51,6 +51,8 @@ def other(field, now, kind):
     """Ein anderer gueltiger Wert, dazu der im Pool erwartete (None: nur ein Bit oder ein Teil aendert sich)."""
     if field.kind == "bool":
         return not now, None
+    if field.prop == "Style":  # ein eigenes Muster aus lauter Einsen ist im Pool dasselbe wie "durchgezogen"
+        return ("gestrichelt" if now != "gestrichelt" else "gepunktet"), None
     if field.kind in ("choice", "font"):
         choices = options(field)
         value = choices[(choices.index(now) + 1) % len(choices)]
@@ -64,6 +66,9 @@ def other(field, now, kind):
         return ("0.25" if now != "0.25" else "0.5"), (0.25 if now != "0.25" else 0.5)
     if field.kind == "angle":
         return ("90", 45) if now != "90" else ("120", 60)
+    if field.kind == "bits":
+        value = "1100110011110000" if now != "1100110011110000" else "1010101010101010"
+        return value, int(value, 2)
     if field.kind == "points":
         return "(3,5)(31,9)(17,40)(2,20)", [(3, 5), (31, 9), (17, 40), (2, 20)]
     low, high = field.range(kind)
@@ -106,6 +111,10 @@ def one_project(jvp: Path):
             keys = [k for k in now[oid][1] if now[oid][1][k] != before[oid][1][k]]
             if src.cls == "CImage" and field.prop in ("BitPerPixel", "Encoding"):  # die Bilddaten aendern sich mit
                 keys.remove("data")
+            if field.prop == "WindowType":  # davon haengt ab, wie viele Verweise dazugehoeren
+                keys = [k for k in keys if k not in ("refs", "columns")]
+            if field.prop == "CellFormat":
+                keys = [k for k in keys if k != "rows"]
             if field.prop == "Proportional":  # die Groesse wird dann als Hoehe angegeben
                 keys.remove("size")
             if field.kind == "points":  # die Groesse folgt aus den Punkten
@@ -366,6 +375,13 @@ def objects_project(jvp: Path, part: int):
     files, before, loose = document.files, snapshot(document), dangling(document)
     serious = {f.text for f in document.findings if f.level == "error"}
     for key, kind in list(KINDS.items())[part::PARTS]:
+        if SINCE.get(kind.type, 2) > document.vt:
+            try:
+                document.insert(key)
+                check(f"{name}: {key} gibt es bei VT{document.vt} nicht", False)
+            except EditError:
+                check(f"{name}: unveraendert", document.files == files)
+            continue
         for parent in (parents_for(document, kind) if key in DRAWN or key == "CSoftKey" else [None]):
             where = f"{name}: {key} in {document.name(parent) if parent is not None else '-'}"
             tried[key, "anlegen"] += 1
@@ -679,10 +695,14 @@ def masks_project(jvp: Path):
     root = next(i for i, o in document.objects.items() if o.type == 0)
     made = {}
     for key, (title, kind, _) in masks.KINDS.items():
+        if SINCE.get(kind, 2) > document.vt:
+            continue
         had = snapshot(document)
         made[key] = oid = document.insert(key)
         now = snapshot(document)
-        check(f"{name}: {title} neu", {i for i in now if now[i] != had.get(i)} == {oid} and now[oid][0] == kind and not now[oid][1]["children"])
+        own = {i for i in now if i not in had} if key in ("CWindowMask", "CKeyGroup") else set()  # ein Text als Name, eine Taste
+        check(f"{name}: {title} neu", {i for i in now if now[i] != had.get(i)} == {oid, *own} and now[oid][0] == kind
+              and len(now[oid][1]["children"]) == (key == "CKeyGroup"))
         check(f"{name}: {title} normgerecht", not {f.text for f in document.findings if f.level == "error" and f.object_id == oid} - errors)
         tried[key, "anlegen"] += 1
     for key in ("CDataMask", "CAlarmMask"):
@@ -851,7 +871,7 @@ def transfers(jvp: Path):
                     seen.add(key)
                     yield origin, [(oid, *(spot or (0, 0)))]
     for oid, src in origin.sources.items():
-        if src.cls in masks.KINDS and count[src.cls] < 6:
+        if src.cls in ("CDataMask", "CAlarmMask", "CSoftKeyMask") and count[src.cls] < 6:
             count[src.cls] += 1
             yield origin, [(oid, 0, 0)]
 
@@ -861,6 +881,14 @@ def transfer_project(jvp: Path, goal: Path):
     document, where_to = Document(goal), f"{jvp.parts[-3]} -> {goal.parts[-3]}"
     files, before, loose = document.files, snapshot(document), dangling(document)
     start = next(o["active_mask"] for o in document.pool if o.type == 0)
+    here = Document(jvp)
+    for oid, src in here.sources.items():
+        if src.cls in ("CWindowMask", "CKeyGroup"):
+            try:
+                transfer.plan(here, document, [(oid, 0, 0)])
+                check(f"{where_to}: {src.name} abgelehnt", False)
+            except EditError:
+                tried["Uebertragen: abgelehnt", src.cls] += 1
     for origin, roots in transfers(jvp):
         oid = roots[0][0]
         where, cls, source = f"{where_to}: {origin.name(oid)}", origin.sources[oid].cls, origin.files
@@ -990,7 +1018,7 @@ def save_masks(jvp: Path, target: Path) -> Path:
     copy = target / f"{jvp.parts[-3]}_Masken" / jvp.parts[-2]
     shutil.copytree(jvp.parent, copy, ignore=shutil.ignore_patterns("Output"))
     document = Document(copy / jvp.name)
-    made = {key: document.insert(key) for key in masks.KINDS}
+    made = {key: document.insert(key) for key, kind in masks.KINDS.items() if SINCE.get(kind[1], 2) <= document.vt}
     document.insert("CSoftKey", made["CSoftKeyMask"])
     for key in ("CDataMask", "CAlarmMask"):
         document.insert("COutputText", made[key], 20, 30)
@@ -1020,6 +1048,8 @@ def save_objects(jvp: Path, target: Path) -> Path:
             document.remove([(oid, 1)])
     made = {}
     for key, kind in KINDS.items():
+        if SINCE.get(kind.type, 2) > document.vt:
+            continue
         for parent in (parents_for(document, kind) if key in DRAWN or key == "CSoftKey" else [None]):
             made[key] = document.insert(key, parent, 12, 7)
     for key, field in (("COutputNumber", "variable"), ("COutputText", "variable"), ("CRectangle", "fill"), ("Bargraph", "variable"),
@@ -1171,7 +1201,7 @@ def line_styles():
 
 
 def kinds():
-    """Fenstertypen, Zellen, Balken und alte Aux-Objekte. Fenster lassen sich noch nicht anlegen."""
+    """Fenstertypen, Zellen, Balken und Aux-Objekte beider Arten."""
     folder = Path(tempfile.mkdtemp())
     jvp = build(folder / "Projekt", 4)
     generator = Generator(load(jvp))
@@ -1196,14 +1226,60 @@ def kinds():
             check(f"{cls} Typ {kind}", convert(bar)[1]["options"] & 48 == wanted)
 
     aux = {"BackColor": "0", "FunctionType2": "2", "CriticalControl": "0", "SingleAssignment": "1"}
-    for version, known in (("ISO_2009", True), ("ISO_2010", True), ("ISO_2001", False)):
-        props = {**aux, "ISO-Version": version}
+    old = {"FunctionType": "1", "InputID": "7"}
+    for version, wanted in (("ISO_2009", 31), ("ISO_2010", 31), ("ISO_2001", 29), ("ISO_2004", 29), ("ISO_2030", None)):
+        props = {**aux, **old, "ISO-Version": version}
+        src = SimpleNamespace(props=props, children=[], id=1, num=lambda key: float(props[key]), flag=lambda key: props[key] == "1")
         try:
-            generator.CAuxFunction(SimpleNamespace(props=props, children=[], id=1, num=lambda key: float(props[key]), flag=lambda key: props[key] == "1"))
-            result = True
+            (kind, one), (twin, two) = generator.CAuxFunction(src), generator.CAuxInput(src)
+            check(f"Aux-Objekt {version}", (kind, twin) == (wanted, wanted + 1) and (kind == 31 or (one["function"], two["function"], two["input"]) == (1, 1, 7)))
         except Unsupported:
-            result = False
-        check(f"Aux-Objekt {version}", result == known)
+            check(f"Aux-Objekt {version}", wanted is None)
+    shutil.rmtree(folder)
+
+
+def lists_and_windows():
+    """Eintraege einer Liste, Bilder einer Animation und Fenster mit festem Typ."""
+    folder = Path(tempfile.mkdtemp())
+    document = Document(build(folder / "Projekt", 5))
+    by_name = {name: oid for oid, name in document.names.items()}
+    entries = by_name["InputList_L1"]
+    items = lambda: [document.name(oid) for (oid,) in document.objects[entries]["items"]]  # noqa: E731
+
+    def entry(slot, title):
+        document.change(entries, next(f for f in references(document, entries) if f.slot == slot), title)
+
+    check("Liste: zwei Eintraege", items() == ["OutputString_L1", "OutputString_L2"])
+    entry(2, "OutputNumber_N1")
+    entry(0, "OutputString_S2")
+    check("Liste: angehaengt und ersetzt", items() == ["OutputString_S2", "OutputString_L2", "OutputNumber_N1"])
+    entry(1, objects.NONE)
+    check("Liste: herausgenommen", items() == ["OutputString_S2", "OutputNumber_N1"] and not dangling(document))
+    check("Liste: nicht sich selbst", not any(document.name(entries) == text for f in references(document, entries) for _, text in f.choices))
+
+    film = by_name["Animation_B1"]
+    span = lambda: tuple(document.objects[film][key] for key in ("first", "last", "default"))  # noqa: E731
+    check("Animation: beide Bilder", span() == (0, 1, 0))
+    document.insert("CRectangle", film)
+    check("Animation: neues Bild laeuft mit", span() == (0, 2, 0))
+    document.remove([(film, 0), (film, 1)])
+    check("Animation: letztes Bild rueckt nach", span() == (0, 0, 0))
+
+    window = document.insert("CWindowMask")
+    field = lambda prop: next((f for f in document.fields(window) if f.prop == prop), None)  # noqa: E731
+    document.change(window, field("CellFormat"), "2 x 3")
+    obj = document.objects[window]
+    check("Fenster: 2 x 3 Zellen", (obj["columns"], obj["rows"]) == (2, 3) and document.sources[window].mask["Width"] == "480"
+          and document.sources[window].mask["Height"] == "240")
+    document.change(window, field("WindowType"), "Zahl mit Einheit, 2 x 1")
+    check("Fenster: Typ legt die Groesse fest", field("CellFormat") is None and document.objects[window]["rows"] == 1)
+    check("Fenster: fehlender Inhalt gemeldet", any(f.object_id == window and f.level == "error" for f in document.findings))
+    for key, slot, name in (("refs", 0, "OutputNumber_N1"), ("refs", 1, "OutputString_S2"), ("title", -1, "OutputString_S2"), ("icon", -1, "Tropfen")):
+        document.change(window, next(f for f in references(document, window) if (f.key, f.slot) == (key, slot)), name)
+    wrong = [f.text for f in document.findings if f.object_id == window and f.level == "error"]
+    check(f"Fenster: vollstaendig {wrong}", not wrong)
+    document.save()
+    check("Listen und Fenster gespeichert", Document(document.path).pool == document.pool)
     shutil.rmtree(folder)
 
 
@@ -1274,7 +1350,7 @@ if __name__ == "__main__":
     jobs += [(pictures_project, jvp) for jvp in projects] + [(attributes_project, jvp, part) for jvp in projects for part in range(PARTS)]
     goals = [jvp for jvp in projects if jvp.parts[-3] in ("Workspace", "Workspace_Empty", "Workspace_VT4", "Workspace_VT5", "Workspace_VT6")]
     jobs += [(transfer_project, jvp, goal) for jvp in projects for goal in goals if goal != jvp]
-    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,), (kinds,), (several_macros,)]
+    jobs += [(copies, jvp, part) for jvp in projects for part in range(PARTS)] + [(refused,), (own_sizes,), (line_styles,), (kinds,), (lists_and_windows,), (several_macros,)]
     jobs += [(save_copy, jvp, args.kopien) for jvp in projects if args.kopien]
     jobs = [job for job in jobs if job[0].__name__ not in args.ohne and (args.nur is None or job[0].__name__ in args.nur)]
     jobs.sort(key=lambda job: -job[1].with_suffix(".jop").stat().st_size if len(job) > 1 else 0)  # die langen zuerst

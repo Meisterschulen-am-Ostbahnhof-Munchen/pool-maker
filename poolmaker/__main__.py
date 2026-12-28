@@ -13,7 +13,7 @@ from .generator import Generator
 from .header import build_header
 from .iop import PoolError, serialize
 from .language import add_option, from_command_line, tr
-from .project import load
+from .project import PLATFORMS, load
 from .symbols import build_symbols
 from .validate import Validator
 
@@ -47,8 +47,7 @@ if not errors:
     except (PoolError, ValueError) as err:
         errors.append(str(err))
 if not errors:
-    # Ausgabe vor dem Schreiben selbst pruefen. PlatformID: 8 = VT3, 9 = VT4, 14 = VT5, 15 = VT6
-    vt = {8: 3, 9: 4, 14: 5, 15: 6}.get(project.platform, 6)
+    vt = PLATFORMS.get(project.platform, 6)  # Ausgabe vor dem Schreiben selbst pruefen
     checker = Validator(pool, vt, {oid: source.name for oid, source in project.objects.items()})
     findings = checker.run()
     for item in findings:

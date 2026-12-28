@@ -97,7 +97,7 @@ REFS: dict[int, dict] = {
     19: {"variable": _NUMBER, "target_variable": _NUMBER},
     25: {"pattern": ((20,), True, 48)},
     27: {"target": (None, True, 3)},
-    33: {"target": ((29, 30, 31, 32), True, 50)},
+    33: {"target": ((31, 32), True, 50)},
     34: {"name": _NAME, "title": ((11, 27), True, 49), "icon": (None, True, 3)},
     35: {"name": _NAME, "icon": (None, True, 3)},
     36: {"font": ((23,), True, 42), "line": ((24,), True, 46), "fill": _FILL},
@@ -206,6 +206,9 @@ class Validator:
             if since > self.vt:
                 self.error(obj, 14, tr("{type_name} gibt es erst ab VT-Version {since}, geprueft wird fuer {vt}", type_name=obj.type_name,
                                        since=since, vt=self.vt))
+            if obj.type in (29, 30) and self.vt > 2:  # Tabelle A.1, Fussnote c: lesen, aber nicht benutzen
+                self.warn(obj, tr("AUX-O gehört zu VT-Version 2. Ab Version 3 überliest das Terminal {type_name}, dort gilt AUX-N (Typ 31 und 32)",
+                                  type_name=obj.type_name))
                 continue
             self.ranges(obj)
             self.references(obj)

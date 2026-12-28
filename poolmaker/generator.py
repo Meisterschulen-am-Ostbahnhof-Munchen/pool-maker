@@ -118,7 +118,7 @@ class Generator:
         self.project = project
         self.objects = project.objects
         self.warnings: list[str] = []
-        self.vt4 = project.platform >= 9  # PlatformID: 8 = VT3, 9 = VT4, 14 = VT5, 15 = VT6
+        self.vt4 = project.platform >= 9  # siehe project.PLATFORMS
 
     # --- Hilfen ---------------------------------------------------------
     def _linked(self, src: Source, *classes: str) -> int:
@@ -452,18 +452,23 @@ class Generator:
         scale = int(s.num("ScalingType")) | int(s.num("Horizontal")) << 3 | int(s.num("Vertical")) << 5
         return 48, dict(**self._size(s), scale=scale, options=int(s.flag("Flashing")), value=self._target(s))
 
-    def _aux(self, s):
-        if s.props.get("ISO-Version", "ISO_2010") not in ("ISO_2009", "ISO_2010"):  # waeren die Typen 29 und 30
-            raise Unsupported(tr("Aux-Objekt der alten Art ({version})", version=s.props["ISO-Version"]))
-        return dict(background=color_index(int(s.props["BackColor"])), children=self._children(s),
+    def _aux(self, s, kind):
+        """AUX-N (Typ 31 und 32, ab VT3) oder AUX-O (Typ 29 und 30, VT2). Das legt die ISO-Version am Objekt fest."""
+        version = s.props.get("ISO-Version", "ISO_2010")
+        if version in ("ISO_2001", "ISO_2004"):
+            old = dict(background=color_index(int(s.props["BackColor"])), function=int(s.num("FunctionType")), children=self._children(s))
+            return kind - 2, old | ({"input": int(s.num("InputID"))} if kind == 32 else {})
+        if version not in ("ISO_2009", "ISO_2010"):
+            raise Unsupported(tr("Aux-Objekt nach {version}", version=version))
+        return kind, dict(background=color_index(int(s.props["BackColor"])), children=self._children(s),
                     function=int(s.num("FunctionType2")) | s.flag("CriticalControl") << 5
                     | ("AssignmentLock" in s.props and s.flag("AssignmentLock")) << 6 | s.flag("SingleAssignment") << 7)
 
     def CAuxFunction(self, s):
-        return 31, self._aux(s)
+        return self._aux(s, 31)
 
     def CAuxInput(self, s):
-        return 32, self._aux(s)
+        return self._aux(s, 32)
 
     def CAuxPointer(self, s):
         return 33, dict(kind=int(s.num("PointerType")), target=self._target(s))

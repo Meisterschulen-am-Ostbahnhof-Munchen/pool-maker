@@ -175,7 +175,7 @@ class Renderer:
 
     def keys(self, mask_id: int) -> list[int]:
         """Objekt-IDs der Softkeys einer Maske, ohne die leeren am Ende (B.5)."""
-        keys = self.objects.get(self.objects[mask_id]["soft_key_mask"])
+        keys = self.objects.get(self.objects[mask_id].values.get("soft_key_mask"))
         found = [oid for (oid,) in keys["children"]] if keys and keys.type == 4 else []
         while found and self.target(self.objects.get(found[-1])) is None:
             found.pop()
@@ -185,6 +185,8 @@ class Renderer:
                navigation=None):
         """Maske mit Softkeys. slots: so viele Plaetze zeigen, auch wenn weniger Tasten da sind.
         navigation: Blaettertasten, siehe navigation_keys."""
+        if self.objects[mask_id].type == 34:  # ein Fenster steht fuer sich, Softkeys gibt es dort nicht
+            return self.draw(mask_id)
         spots, corner, total = key_positions(slots or len(keys), place, per_line, self.key_size, self.mask_size)
         image = Image.new("RGBA", total, (70, 74, 82, 255))
         areas = []
@@ -211,6 +213,8 @@ class Renderer:
     def size(self, obj: VTObject) -> tuple[int, int]:
         if obj.type in (1, 2):
             return self.mask_size
+        if obj.type == 34:  # die Maske hat 2 x 6 Zellen
+            return self.mask_size[0] // 2 * obj["columns"], self.mask_size[1] // 6 * obj["rows"]
         if obj.type in (0, 5, 29, 30, 31, 32):
             return self.key_size
         if obj.type in (7, 17):

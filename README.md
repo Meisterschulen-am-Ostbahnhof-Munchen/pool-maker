@@ -15,7 +15,7 @@ Pool Maker creates, checks and edits object pools for ISOBUS terminals (Virtual 
 
 The user interface and all messages are available in German and English.
 
-Projects for VT version 3 to 6 are supported, the validator checks versions 2 to 6.
+Projects for VT version 2 to 6 are supported.
 
 Pool Maker is an independent project and not a product of any manufacturer.
 

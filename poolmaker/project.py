@@ -9,6 +9,7 @@ from pathlib import Path, PureWindowsPath
 from .language import tr
 
 PROXY_BASE = 4194304
+PLATFORMS = {6: 2, 8: 3, 9: 4, 14: 5, 15: 6}  # PlatformID der .jvp -> VT-Version
 
 
 @dataclass

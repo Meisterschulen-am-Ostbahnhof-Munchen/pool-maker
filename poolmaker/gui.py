@@ -24,7 +24,7 @@ from . import copying, masks, pictures, transfer
 from .document import Document, DocumentError, Row
 from .edit import EditError
 from .fields import PLACE, PLACED, options
-from .iop import TYPES
+from .iop import SINCE, TYPES
 from . import language
 from .language import shown, tr
 from .objects import DRAWN, KINDS, accepts
@@ -304,7 +304,7 @@ class Preview(QWidget):
             self.pager.hide()
             return
         settings, renderer = self.document.settings, self.document.renderer()
-        softkeys = self.document.objects[self.mask]["soft_key_mask"]
+        softkeys = self.document.objects[self.mask].values.get("soft_key_mask")
         if softkeys != self.softkeys:  # dieselbe Soft Key Mask behaelt ihre Seite
             self.softkeys, self.page = softkeys, 0
         keys = renderer.keys(self.mask)
@@ -940,7 +940,9 @@ class Window(QMainWindow):
         self.insert_menu = self.menuBar().addMenu(tr("E&infügen"))
         self.insert_menu.setEnabled(False)
         for key, (title, *_) in masks.KINDS.items():
-            self.insert_menu.addAction(tr(title)).triggered.connect(lambda _=False, k=key: self.start_insert(k))
+            action = self.insert_menu.addAction(tr(title))
+            action.setData(key)
+            action.triggered.connect(lambda _=False, k=key: self.start_insert(k))
         self.insert_menu.addSeparator()
         for key, kind in KINDS.items():
             if key in ("CSoftKey", "CNumberVariable", "CMacro"):
@@ -991,7 +993,7 @@ class Window(QMainWindow):
             self.document.translate()
             self.preview.document, self.preview.mask, self.preview.page = self.document, self.mask, page
             if self.mask is not None:
-                self.preview.softkeys = self.document.objects[self.mask]["soft_key_mask"]
+                self.preview.softkeys = self.document.objects[self.mask].values.get("soft_key_mask")
             self._fill_all(self.mask, self.selected, opened)
         self.canvas.setTransform(transform)
         self.tabs.setCurrentIndex(tab)
@@ -1184,9 +1186,9 @@ class Window(QMainWindow):
     def _key_mask(self):
         """Wohin neue Softkeys kommen: in die gewaehlte Soft Key Mask, sonst in die der gezeigten Maske."""
         objects = self.document.objects
-        if self.selected in objects and objects[self.selected].type == 4:
+        if self.selected in objects and objects[self.selected].type in (4, 35):
             return self.selected
-        keys = objects[self.mask]["soft_key_mask"] if self.mask is not None else NULL
+        keys = objects[self.mask].values.get("soft_key_mask", NULL) if self.mask is not None else NULL
         return keys if keys in objects and objects[keys].type == 4 else None
 
     def _place(self, x, y):
@@ -1219,6 +1221,10 @@ class Window(QMainWindow):
         text = tr("{name} angelegt", name=document.name(oid)) + (tr(" in {name}", name=document.name(parent)) if parent is not None else tr(", noch nicht verwendet"))
         if key == "CPointer":
             text += tr(". Sichtbar wird er, wenn rechts ein Ziel gewählt ist")
+        if key in ("CInputList", "COutputList"):
+            text += tr(". Einträge kommen rechts bei \"Weiterer Eintrag\" dazu")
+        if key == "CAnimation":
+            text += tr(". Jedes Objekt, das hineinkommt, ist ein Bild")
         if key == "CPolygon":
             text += tr(". Die Form ändert sich rechts bei \"Punkte\"")
         self.statusBar().showMessage(text, 8000)
@@ -1466,7 +1472,7 @@ class Window(QMainWindow):
         if area and area.path[-1] == self.selected and area.parent is not None:
             return [(area.parent, area.slot)]
         found = [(parent, slot) for parent, slot, *_ in document.places(self.selected)]
-        shown = document.objects[self.mask]["soft_key_mask"] if self.mask is not None else NULL
+        shown = document.objects[self.mask].values.get("soft_key_mask", NULL) if self.mask is not None else NULL
         keys = [(obj.id, slot) for obj in document.pool if obj.type == 4
                 for slot, (child,) in enumerate(obj["children"]) if child == self.selected]
         here = [place for place in keys if place[0] == shown]
@@ -1557,6 +1563,10 @@ class Window(QMainWindow):
     def _state(self):
         document = self.document
         self.insert_menu.setEnabled(document.is_project)
+        for action in self.insert_menu.actions():  # was es in dieser VT-Version nicht gibt, fehlt im Menue
+            if action.data():
+                kind = masks.KINDS[action.data()][1] if action.data() in masks.KINDS else KINDS[action.data()].type
+                action.setVisible(SINCE.get(kind, 2) <= document.vt)
         self.delete.setEnabled(document.is_project)
         self.unzoom.setEnabled(document.is_project)
         self.other_picture.setEnabled(document.is_project)
@@ -1611,7 +1621,7 @@ class Window(QMainWindow):
     def _fill_masks(self):
         """Liste der Masken. Gibt es die gezeigte nicht mehr, kommt die Startmaske."""
         document = self.document
-        every = [obj.id for obj in document.pool if obj.type in (1, 2)]
+        every = [obj.id for obj in document.pool if obj.type in (1, 2, 34)]
         start = next((o["active_mask"] for o in document.pool if o.type == 0), None)
         self.mask = self.preview.mask = next((oid for oid in (self.mask, start, *every) if oid in every), None)
         with QSignalBlocker(self.masks):
@@ -1836,7 +1846,7 @@ class Window(QMainWindow):
             return
         self.selected = oid
         obj = document.objects[oid]
-        if obj.type in (1, 2):
+        if obj.type in (1, 2, 34):
             if oid != self.mask or self.alone.text():
                 self.show_mask(oid)
         elif not any(area.path[-1] == oid for area in self.canvas.areas) or self.alone.text():

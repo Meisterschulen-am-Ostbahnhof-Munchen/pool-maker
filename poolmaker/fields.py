@@ -27,12 +27,13 @@ class Field:
     key: str    # Feld im Pool, bestimmt auch den erlaubten Bereich
     title: str  # deutsch, angezeigt wird label
     prop: str   # Eigenschaft im Projekt
-    kind: str   # color, int, float, bool, choice, text, number, font, ref, name, place, angle, points
+    kind: str   # color, int, float, bool, choice, text, number, font, ref, name, place, angle, points, bits
     mask: bool = False  # steht in der .jvi statt in der .jop
     choices: tuple = ()  # (Projektwert, Text). Bei bool: Projektwerte fuer ein und aus
     limits: tuple = ()
     colors: int = 256
     part: tuple = ()  # Makros: welcher Befehl, Wert oder welches Ereignis, siehe macros.py
+    slot: int = -1  # Platz in einer Liste (Eintraege einer Liste, Inhalt eines Fensters)
 
     @property
     def label(self) -> str:
@@ -66,6 +67,14 @@ _VALIDATION = _f("validation", "Zeichenliste", "ValidationType", "choice",
                  choices=(("0", "erlaubte Zeichen"), ("1", "verbotene Zeichen")))
 _ANGLES = [_f("start", "Startwinkel in Grad", "StartAngle", "angle"), _f("end", "Endwinkel in Grad", "EndAngle", "angle")]
 DIRECTIONS = (("0", "links oben nach rechts unten"), ("1", "links unten nach rechts oben"))
+LINE_STYLES = (("0", "durchgezogen"), ("1", "gestrichelt"), ("2", "gepunktet"), ("3", "Strich-Punkt"), ("4", "Strich-Punkt-Punkt"),
+               ("5", "unsichtbar"), ("6", "unsichtbar"), ("7", "eigenes Muster"))
+_BAR_LINE = "Nur Strich statt Fläche"
+# Freies Fenster: Nummer im Projekt -> Spalten und Zeilen. Eine Zelle ist im Projekt 240 x 80 Pixel gross
+CELLS = {n: (2 - n % 2, (n + 1) // 2) for n in range(1, 13)}
+_WINDOW_TYPES = ("Zahl mit Einheit", "Zahl", "Text", "Zahleneingabe mit Einheit", "Zahleneingabe", "Texteingabe", "Bargraph", "eine Taste", "zwei Tasten")
+WINDOW_TYPES = (("0", "frei"), *((str(i), f"{text}, 1 x 1") for i, text in enumerate(_WINDOW_TYPES, 1)),
+                *((str(i), f"{text}, 2 x 1") for i, text in enumerate(_WINDOW_TYPES, 10)))
 _LIST = _f("value", "Gewählter Eintrag", "ListIndex")
 _TOUCH = [("Bedienbar", "Enabled"), ("Wert schon beim Tippen senden", "RealTimeDataInput")]
 
@@ -78,7 +87,8 @@ FIELDS: dict[str, list[Field]] = {
                       choices=(("0", "hoch"), ("1", "mittel"), ("2", "niedrig"))),
                    _f("acoustic", "Signalton", "AcusticSignal", "choice", mask=True,
                       choices=(("0", "hoch"), ("1", "mittel"), ("2", "niedrig"), ("3", "keiner")))],
-    "CWindowMask": [_MASK_BACK, *_WINDOW],
+    "CWindowMask": [_f("columns", "Größe in Zellen", "CellFormat", "choice", mask=True, choices=tuple((str(n), f"{w} x {h}") for n, (w, h) in CELLS.items())),
+                    _f("window_type", "Fenstertyp", "WindowType", "choice", mask=True, choices=WINDOW_TYPES), _MASK_BACK, *_WINDOW],
     "CKeyGroup": _WINDOW,
     "CGroup": [*_SIZE, _f("hidden", "Versteckt", "Hidden", "bool")],
     "CSoftKey": [_BACK, _f("key_code", "Tastencode", "KeyCode")],
@@ -121,14 +131,21 @@ FIELDS: dict[str, list[Field]] = {
                    *_flags(("Durchgestrichen", "Strikeout"), ("Unterstrichen", "Underline"), ("Kursiv", "Italic"),
                            ("Invertiert", "Inverted"), ("Blinkend invertiert", "FlashInverted"),
                            ("Blinkend versteckt", "FlashHidden"), ("Proportional", "Proportional"), key="style")],
-    "CLineStyle": [_f("color", "Farbe", "Color", "color"), _f("width", "Breite", "Width")],
+    "CLineStyle": [_f("color", "Farbe", "Color", "color"), _f("width", "Breite", "Width"),
+                   _f("art", "Linienart", "Style", "choice", choices=LINE_STYLES), _f("art", "Eigenes Muster, 16 Pixel", "LineArtBits", "bits")],
     "CFillStyle": [_f("type", "Füllung", "FillType", "choice", choices=(
         ("0", "keine"), ("1", "Linienfarbe"), ("2", "Füllfarbe"), ("3", "Muster"))), _f("color", "Farbe", "BackColor", "color")],
     "CInputAttribute": [_VALIDATION, _f("text", "Zeichen", "ValidationString", "text", limits=(0, 255))],
     "CExtendedInputAttribute": [_VALIDATION],
     "CScaledGraphic": [*_SIZE, *_flags(("Blinkend", "Flashing"))],
     "CAnimation": [*_SIZE, _f("interval", "Bildwechsel in ms", "RefreshInterval"), _f("value", "Gezeigtes Bild", "IndexShown"),
-                   _f("enabled", "Läuft", "Enabled", "bool")],
+                   _f("enabled", "Läuft", "Enabled", "bool"),
+                   *(_f(key, label, prop, limits=(0, 254)) for key, label, prop in (
+                       ("first", "Erstes Bild", "IndexFirstChild"), ("last", "Letztes Bild", "IndexLastChild"),
+                       ("default", "Standardbild", "IndexDefaultChild"))),
+                   _f("options", "Endlos wiederholen", "SequenceType", "bool"),
+                   _f("options", "Zeigt angehalten", "DisableBehaviour", "choice", choices=(
+                       ("0", "das letzte Bild weiter"), ("1", "das erste Bild"), ("2", "das Standardbild"), ("3", "nichts")))],
     "CAuxPointer": [_f("kind", "Zeigt", "PointerType", "choice", choices=(
         ("0", "das Ziel selbst"), ("1", "den zugewiesenen Partner des Ziels"), ("2", "das eigene Working Set, ohne Ziel"),
         ("3", "das Working Set des Partners")))],
@@ -139,12 +156,13 @@ _BAR = [*_SIZE, _f("color", "Farbe", "Bargraph.Color", "color")]
 FIELDS["Bargraph"] = [
     *_BAR, _f("target_color", "Farbe des Zielwerts", "Bargraph.TargetLineColor", "color"),
     *_flags(("Rand zeigen", "Bargraph.ShowBorder"), ("Zielwert zeigen", "Bargraph.ShowTargetLine"),
-            ("Skalenstriche zeigen", "Bargraph.ShowTicks")),
+            ("Skalenstriche zeigen", "Bargraph.ShowTicks"), (_BAR_LINE, "Bargraph.FillType")),
+    _f("options", "Wächst", "Bargraph.Type", "choice", choices=(("2", "nach unten"), ("1", "nach oben"), ("3", "nach rechts"), ("4", "nach links"))),
     _f("ticks", "Skalenstriche", "Bargraph.NoOfTicks"), _f("min", "Minimum", "Bargraph.Min"), _f("max", "Maximum", "Bargraph.Max"),
     _f("value", "Startwert", "Bargraph.PosVal"), _f("target_value", "Zielwert", "Bargraph.TargetVal")]
 FIELDS["CArc"] = [
     *_BAR, _f("target_color", "Farbe des Zielwerts", "TargetLineColor", "color"),
-    *_flags(("Rand zeigen", "ShowBorder"), ("Zielwert zeigen", "ShowTargetLine")),
+    *_flags(("Rand zeigen", "ShowBorder"), ("Zielwert zeigen", "ShowTargetLine"), (_BAR_LINE, "Bargraph.FillType")),
     *_ANGLES, _f("bar_width", "Balkenbreite", "ArcWidth"),
     _f("min", "Minimum", "Min"), _f("max", "Maximum", "Max"), _f("value", "Startwert", "PosVal"), _f("target_value", "Zielwert", "TargetVal")]
 
@@ -166,6 +184,8 @@ def fields_of(src: Source, objects: dict[int, Source], vt: int) -> list[Field]:
     resource = src.props.get("ResourceID", "") not in ("", "NULL: none")
     return [f for f in found if f.prop in values[f.mask] and not (f.kind == "text" and (linked or resource))
             and not (f.prop == "Latched" and not src.flag("Latchable"))  # nur eine rastende Taste kann eingerastet sein
+            and not (f.prop == "LineArtBits" and src.props["Style"] != "7")
+            and not (f.prop == "CellFormat" and src.mask["WindowType"] != "0")  # sonst legt der Typ die Groesse fest
             and not (vt < 4 and SINCE_VT4 & {f.prop, f"{name}.{f.prop}"})]
 
 
@@ -227,6 +247,8 @@ def current(field: Field, src: Source, pool: dict):
         return dict(pairs(field)).get(raw, pairs(field)[0][1])
     if field.kind == "text":
         return escape(decode_text(raw))
+    if field.kind == "bits":
+        return raw
     if field.kind == "font":
         return "{}x{}".format(*(int(float(src.props[key])) for key in ("Width", "Height")))
     if field.kind == "float":
@@ -242,7 +264,7 @@ def pairs(field: Field) -> tuple:
 def options(field: Field) -> list[str]:
     if field.kind == "font":
         return [f"{w}x{h}" for w, h in FONT_SIZES]
-    return [text for _, text in pairs(field)] if field.kind in ("choice", "ref") else []
+    return list(dict.fromkeys(text for _, text in pairs(field))) if field.kind in ("choice", "ref") else []
 
 
 def points_text(points) -> str:
@@ -307,7 +329,15 @@ def changes(field: Field, src: Source, kind: int, value) -> dict[str, str]:
         found = [raw for raw, text in pairs(field) if text == value]
         if not found:
             raise EditError(tr("{label}: \"{value}\" gibt es nicht", label=field.label, value=value))
+        if field.prop in ("CellFormat", "WindowType"):
+            cells = int(found[0]) if field.prop == "CellFormat" else 1 if int(found[0]) < 10 else 2
+            columns, rows = CELLS[cells]
+            return {"CellFormat": str(cells), field.prop: found[0], "Width": str(240 * columns), "Height": str(80 * rows)}
         return _line(field, src, int(found[0])) if src.cls == "CLine" else {field.prop: found[0]}
+    if field.kind == "bits":
+        if not re.fullmatch("[01]{16}", value):
+            raise EditError(tr("{label}: bitte genau 16 Ziffern, 1 für einen Pixel Linie, 0 für eine Lücke", label=field.label))
+        return {field.prop: value}
     if field.kind == "points":
         return _outline(props, parse_points(field.label, value, (3, 255), (0, 65535)))
     if field.kind == "font":
