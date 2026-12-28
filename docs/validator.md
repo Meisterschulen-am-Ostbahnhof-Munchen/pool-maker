@@ -92,7 +92,7 @@ Wo die Norm Spielraum lässt, gilt:
 | Ungerade Zahl von Tasten in der Soft Key Mask, ab 3 | Warnung | kein Verstoß. Liegen die Tasten paarweise, bleibt eine ohne Partner. Leere Object Pointer zählen hier mit |
 | Herstellerspezifischer Zeichensatz | Warnung | zulässig (Tabelle B.46) |
 | Hintergrundfarbe der Aux-Objekte zu hoch | Warnung | |
-| Auxiliary Function und Input Type 1 (AUX-O, Typ 29 und 30) ab VT-Version 3 | Warnung | Das Terminal überliest sie, es gilt AUX-N (Typ 31 und 32). In Version 2 ist es umgekehrt, dort ist AUX-N ein Fehler |
+| Auxiliary Function und Input Type 1 (AUX-O, Typ 29 und 30) ab VT-Version 3 | Fehler | Das Terminal überliest sie, es gilt AUX-N (Typ 31 und 32). In Version 2 ist umgekehrt AUX-N ein Fehler |
 | Auxiliary-Funktionsart 31 | Warnung | beschreibt keine Funktion |
 | "Attribut ändern" an einem Attribut, das es nicht gibt oder das nur lesbar ist, oder mit unerlaubtem Wert | Fehler | Tabellen in Anhang B |
 

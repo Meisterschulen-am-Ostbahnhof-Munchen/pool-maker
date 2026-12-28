@@ -206,9 +206,10 @@ class Validator:
             if since > self.vt:
                 self.error(obj, 14, tr("{type_name} gibt es erst ab VT-Version {since}, geprueft wird fuer {vt}", type_name=obj.type_name,
                                        since=since, vt=self.vt))
-            if obj.type in (29, 30) and self.vt > 2:  # Tabelle A.1, Fussnote c: lesen, aber nicht benutzen
-                self.warn(obj, tr("AUX-O gehört zu VT-Version 2. Ab Version 3 überliest das Terminal {type_name}, dort gilt AUX-N (Typ 31 und 32)",
-                                  type_name=obj.type_name))
+                continue
+            if obj.type in (29, 30) and self.vt > 2:  # Tabelle A.1, Fussnote c: das Terminal liest sie nur noch, ohne Funktion
+                self.error(obj, 14, tr("AUX-O gehört zu VT-Version 2. Ab Version 3 überliest das Terminal {type_name}, dort gilt AUX-N (Typ 31 und 32)",
+                                       type_name=obj.type_name))
                 continue
             self.ranges(obj)
             self.references(obj)

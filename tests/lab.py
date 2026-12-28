@@ -81,4 +81,5 @@ def lab(vt=6):
         47: dict(colour_map=NULL, colour_palette=NULL, locales=[]),
         48: dict(**s, scale=0, options=0, value=NULL, macros=[]),
     }
-    return [VTObject(oid(k), k, copy.deepcopy(v)) for k, v in values.items() if SINCE.get(k, 2) <= vt]
+    return [VTObject(oid(k), k, copy.deepcopy(v)) for k, v in values.items()
+            if SINCE.get(k, 2) <= vt and not (vt > 2 and k in (29, 30))]  # AUX-O nur in VT2
