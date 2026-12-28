@@ -1,5 +1,8 @@
 # Pool Maker
 
+<img width="1402" height="892" alt="image" src="https://github.com/user-attachments/assets/b758bb8a-b4c8-4090-af1f-799d0b7d4ac2" />
+
+
 Pool Maker erzeugt, prüft und bearbeitet Object Pools für ISOBUS-Terminals (Virtual Terminal, ISO 11783-6).
 
 - **Bauen:** aus einem Projekt (`.jvp`, `.jop`, `.jvi`) wird ein Object Pool (`.iop`) mit Kopfdatei (`.iop.h`),
