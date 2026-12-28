@@ -15,6 +15,7 @@ from PIL import Image, ImageOps
 from .edit import replace_values
 from .fields import EditError
 from .image import COLORS, encode_bytes
+from .language import tr
 from .objects import Kind, check_parent, free_name, new_object, place
 from .palette import PALETTE, nearest
 
@@ -46,7 +47,7 @@ def read(path: Path) -> Image.Image:
         with Image.open(path) as image:
             return ImageOps.exif_transpose(image).convert("RGBA")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as err:
-        raise EditError(f"{path.name} ist nicht als Bild lesbar: {err}") from err
+        raise EditError(tr("{name} ist nicht als Bild lesbar: {err}", name=path.name, err=err)) from err
 
 
 def has_holes(image: Image.Image) -> bool:
@@ -64,7 +65,7 @@ def _palette() -> Image.Image:
 def prepare(image: Image.Image, name: str, width: int, bits: int = 8, transparent: bool = False) -> Picture:
     """Rechnet um. Vergroessert wird nie, das macht das Terminal beim Anzeigen."""
     if not 1 <= width <= 65535:
-        raise EditError("Breite: erlaubt ist 1 bis 65535")
+        raise EditError(tr("Breite: erlaubt ist 1 bis 65535"))
     transparent = transparent and bits > 1  # mit 2 Farben bliebe keine fuer den Hintergrund
     if width < image.width:
         image = image.resize((width, max(1, round(width * image.height / image.width))), Image.Resampling.LANCZOS)

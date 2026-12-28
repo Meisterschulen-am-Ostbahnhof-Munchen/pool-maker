@@ -8,6 +8,7 @@ import uuid
 from . import structure
 from .edit import replace_values
 from .fields import EditError
+from .language import tr
 from .project import mask_file
 
 # Projektklasse: Titel im Menue, Objekttyp, MaskType im Projekt
@@ -43,7 +44,7 @@ def _items(data: bytes) -> list[re.Match]:
 def _add_item(data: bytes, path: str) -> bytes:
     items = _items(data)
     if not items:
-        raise EditError("In der .jvp fehlt die Liste der Masken")
+        raise EditError(tr("In der .jvp fehlt die Liste der Masken"))
     line = f'<Item Path=".\\{path}" guid="{uuid.uuid4()}" Flags="0" />'.encode()
     last = items[-1]
     pad = last[0][:len(last[0]) - len(last[0].lstrip())]
@@ -59,7 +60,7 @@ def insert(document, cls: str) -> tuple[dict, int]:
     others = [src for src in document.sources.values() if src.cls in KINDS]
     model = document.sources[start] if cls == "CDataMask" and start in document.sources else next(iter([*same, *others]), None)
     if model is None:
-        raise EditError("Das Projekt hat noch keine Maske als Vorlage")
+        raise EditError(tr("Das Projekt hat noch keine Maske als Vorlage"))
     oid = free_id(document, KINDS[cls][1])
     name = free_name(document, f"{BASES[cls]}_{oid}")
     data = structure.clear_components(files[mask_file(document.path.parent, model)])
@@ -105,5 +106,5 @@ def set_link(document, src, prop: str, target: int) -> dict:
         page = document.sources[target].props["Model.Path"].encode()
         files[document.path], count = re.subn(rb'(<JetView-Project\b[^>]*\sStartPage=")[^"]*', lambda m: m[1] + page, files[document.path], count=1)
         if not count:
-            raise EditError("In der .jvp fehlt die Startmaske")
+            raise EditError(tr("In der .jvp fehlt die Startmaske"))
     return files

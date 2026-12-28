@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from poolmaker.iop import PoolError, VTObject, serialize  # noqa: E402
 from poolmaker.terminal import Terminal, TerminalError, load_terminal  # noqa: E402
 from poolmaker.update import validate_update  # noqa: E402
-from poolmaker.validate import NULL, validate  # noqa: E402
+from poolmaker.validate import LEVELS, NULL, validate  # noqa: E402
 from tests.lab import lab, oid  # noqa: E402
 
 failed = 0
@@ -25,7 +25,7 @@ def check(name, want, changes=(), extra=(), vt=6, terminal=None):
     pool = lab(vt)
     for kind, key, value in changes:
         next(o for o in pool if o.type == kind).values[key] = value
-    found = {(f.level[0], f.object_id, f.code) for f in validate(serialize(pool + list(extra)), vt, terminal=terminal)}
+    found = {(LEVELS[f.level][0], f.object_id, f.code) for f in validate(serialize(pool + list(extra)), vt, terminal=terminal)}
     failed += found != want
     print(f"{'ok    ' if found == want else 'FEHLER'} {name}" + ("" if found == want else f": {found} statt {want}"))
 
@@ -186,7 +186,7 @@ for name, text, fine in (
 def check_update(name, before, after, *update, pool=None, terminal=None):
     global failed
     parts = validate_update(serialize(pool or lab(6)), serialize(list(update)), terminal=terminal)[:2]
-    found = tuple({(f.level[0], f.object_id, f.code) for f in part} for part in parts)
+    found = tuple({(LEVELS[f.level][0], f.object_id, f.code) for f in part} for part in parts)
     failed += found != (before, after)
     print(f"{'ok    ' if found == (before, after) else 'FEHLER'} Update: {name}" + ("" if found == (before, after) else f": {found}"))
 

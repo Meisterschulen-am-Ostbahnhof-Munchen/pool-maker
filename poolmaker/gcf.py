@@ -15,6 +15,7 @@ Fuer mehrere Zielordner den Abschnitt wiederholen und [[4diac]] schreiben.
 import re
 from xml.sax.saxutils import quoteattr
 
+from .language import tr
 from .symbols import SIZES, VERSION_LABEL, Symbols
 
 # Fester Stand statt Tagesdatum, damit ein erneuter Build ohne Aenderung keine Unterschiede erzeugt.
@@ -35,7 +36,7 @@ def _real(value: float) -> str:
     """REAL ohne Exponent, zehn Nachkommastellen."""
     text = f"{value:.10f}".rstrip("0")
     if value and float(text) == 0:
-        raise ValueError(f"Wert {value} ist zu klein fuer zehn Nachkommastellen")
+        raise ValueError(tr("Wert {value} ist zu klein fuer zehn Nachkommastellen", value=value))
     return text + "0" if text.endswith(".") else text
 
 
@@ -132,8 +133,8 @@ def build_gcf(symbols: Symbols, settings: dict) -> dict[str, bytes]:
 def check_settings(settings: dict) -> None:
     for key in ("folder", "name", "package"):
         if not isinstance(settings.get(key), str) or not settings[key]:
-            raise ValueError(f"poolmaker.toml, [4diac]: {key} fehlt")
+            raise ValueError(tr("poolmaker.toml, [4diac]: {key} fehlt", key=key))
     if not isinstance(settings.get("variables_only", False), bool):
-        raise ValueError("poolmaker.toml, [4diac]: variables_only muss true oder false sein")
+        raise ValueError(tr("poolmaker.toml, [4diac]: variables_only muss true oder false sein"))
     if not re.fullmatch(r"\w+", settings["name"]):
-        raise ValueError(f"poolmaker.toml, [4diac]: name {settings['name']!r} ist kein gueltiger Name")
+        raise ValueError(tr("poolmaker.toml, [4diac]: name {name!r} ist kein gueltiger Name", name=settings['name']))

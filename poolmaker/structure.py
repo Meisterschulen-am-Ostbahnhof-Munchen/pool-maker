@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from xml.parsers import expat
 
 from .fields import EditError
+from .language import tr
 from .project import PROXY_BASE
 
 ONE, ZERO = "(1.0000000000000000)", "(0.0000000000000000)"
@@ -54,7 +55,7 @@ def _nodes(data: bytes, depth: int) -> list[Node]:
     try:
         parser.Parse(data, True)
     except expat.ExpatError as err:
-        raise EditError(f"Projektdatei ist nicht lesbar: {err}") from err
+        raise EditError(tr("Projektdatei ist nicht lesbar: {err}", err=err)) from err
     return found
 
 
@@ -91,7 +92,7 @@ def _object(nodes: list[Node], oid: int) -> Node:
     for node in nodes:
         if node.tag == "Object" and node.attrs.get("JVS-ID") == str(oid) and node.parent.parent and node.parent.parent.parent is None:
             return node
-    raise EditError(f"Objekt {oid} fehlt in der Projektdatei")
+    raise EditError(tr("Objekt {oid} fehlt in der Projektdatei", oid=oid))
 
 
 # --- .jop ---------------------------------------------------------------
@@ -120,7 +121,7 @@ def rename(data: bytes, oid: int, name: str) -> bytes:
     tag = data[node.start:node.inner]
     new, count = re.subn(rb'(\sObjectName=")[^"]*(")', rb"\g<1>" + name.encode("ascii") + rb"\2", tag)
     if count != 1:
-        raise EditError(f"Objekt {oid} hat in der Projektdatei keinen Namen")
+        raise EditError(tr("Objekt {oid} hat in der Projektdatei keinen Namen", oid=oid))
     return data[:node.start] + new + data[node.inner:]
 
 
@@ -145,7 +146,7 @@ def replace_ref(data: bytes, oid: int, old: int, new: int | None) -> bytes:
     refs = [node for node in nodes if node.tag == "Object" and node.parent.tag == "Objects" and node.parent.parent is owner]
     found = [node for node in refs if node.attrs.get("JVS-ID") == str(old)]
     if not found:
-        raise EditError(f"Verweis von {oid} auf {old} fehlt in der Projektdatei")
+        raise EditError(tr("Verweis von {oid} auf {old} fehlt in der Projektdatei", oid=oid, old=old))
     if new is None:
         return _cut(data, found[0].parent if len(refs) == 1 else found[0])
     tag = data[found[0].start:found[0].end]
@@ -290,4 +291,4 @@ def remove_component(data: bytes, key: str) -> bytes:
     for node in _nodes(data, 3):
         if node.tag == "Component" and node.attrs.get("ID") == key:
             return _cut(data, node)
-    raise EditError(f"Kind {key} fehlt in der Maskendatei")
+    raise EditError(tr("Kind {key} fehlt in der Maskendatei", key=key))

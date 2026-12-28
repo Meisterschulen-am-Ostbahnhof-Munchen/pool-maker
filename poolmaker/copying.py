@@ -7,6 +7,7 @@ from html import escape
 
 from . import attributes, masks, structure
 from .fields import EditError, decode_text, encode_text
+from .language import tr
 from .objects import MASKS, check_parent, free_id, free_key_code, label_of, next_key, place
 from .project import PROXY_BASE, Placement
 
@@ -45,9 +46,9 @@ def plan(document, roots: list[Root], choice: dict[int, bool] | None = None) -> 
     choice = choice or {}
     for oid, *_ in roots:
         if oid not in document.objects:
-            raise EditError("Das kopierte Objekt gibt es nicht mehr")
+            raise EditError(tr("Das kopierte Objekt gibt es nicht mehr"))
         if document.sources[oid].cls in MASKS - masks.KINDS.keys():
-            raise EditError(f"{document.name(oid)} lässt sich nicht kopieren")
+            raise EditError(tr("{name} lässt sich nicht kopieren", name=document.name(oid)))
     result = Plan(roots)
     new, seen = {oid: None for oid, *_ in roots}, {}
     result.fixed = set(new)
@@ -291,7 +292,7 @@ def preview(document, copied: Plan, count: int, count_texts: bool) -> list[str]:
         if count_texts:
             texts = [_count_up(text, step if numbers is not None else index + 1, numbers) for text in texts]
         shown = ", ".join(f"\"{text[:20]}\"" for text in texts[:3])
-        rows.append(found[copied.roots[0][0]] + (f" mit {shown}" if shown else ""))
+        rows.append(found[copied.roots[0][0]] + (tr(" mit {shown}", shown=shown) if shown else ""))
     return rows
 
 
@@ -315,9 +316,9 @@ def reuse(document, roots: list[Root], parent: int, x: int, y: int) -> dict:
                 todo.append(user)
     for oid, *_ in roots:
         if oid not in document.objects:
-            raise EditError("Das kopierte Objekt gibt es nicht mehr")
+            raise EditError(tr("Das kopierte Objekt gibt es nicht mehr"))
         if oid in above:
-            raise EditError(f"{document.name(oid)} kann sich nicht selbst enthalten")
+            raise EditError(tr("{name} kann sich nicht selbst enthalten", name=document.name(oid)))
         check_parent(document, parent, _kinds(document, oid))
     files = dict(document.files)
     _put(document, files, roots, {oid: oid for oid, *_ in roots}, parent, x, y, list(document.sources[parent].children))

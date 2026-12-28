@@ -12,6 +12,7 @@ from . import masks, structure
 from .edit import locate, replace_values
 from .fields import EditError, Field, place_values
 from .iop import TYPES
+from .language import tr
 from .project import mask_file
 from .relations import CHILDREN
 from .templates import label, template
@@ -21,11 +22,15 @@ from .templates import label, template
 class Kind:
     """Was sich anlegen laesst. first: erste ID wie in der .jot."""
     key: str     # Name der Vorlage
-    title: str
+    name: str    # deutsch, angezeigt wird title
     type: int
     first: int
     base: str    # Anfang des Namens
     needs: tuple = ()  # Projektklassen, ohne die es nicht geht
+
+    @property
+    def title(self) -> str:
+        return tr(self.name)
 
 
 KINDS = {kind.key: kind for kind in (
@@ -113,7 +118,8 @@ def check_parent(document, parent: int, kinds):
     for kind in kinds:
         refused = blocker(document, parent, kind)
         if refused is not None:
-            raise EditError(f"{TYPES[kind][0]} ist in {document.name(refused)} ({document.objects[refused].type_name}) nicht erlaubt")
+            raise EditError(tr("{value} ist in {name} ({type_name}) nicht erlaubt", value=TYPES[kind][0], name=document.name(refused),
+                               type_name=document.objects[refused].type_name))
 
 
 def free_id(document, kind: int, taken=()) -> int:
@@ -122,7 +128,7 @@ def free_id(document, kind: int, taken=()) -> int:
     if kind == 28:  # hoehere IDs kennen Ereignisse erst ab VT5
         found = next((oid for oid in range(1, 256) if oid not in used), None)
         if found is None:
-            raise EditError("Für Makros ist keine ID bis 255 mehr frei")
+            raise EditError(tr("Für Makros ist keine ID bis 255 mehr frei"))
         return found
     first = FIRST.get(kind, kind * 1000)
     mine = [oid for oid, obj in document.objects.items() if first <= oid < first + 1000 and obj.type == kind]
@@ -130,7 +136,7 @@ def free_id(document, kind: int, taken=()) -> int:
         found = next((oid for oid in range(start, 65535) if oid not in used), None)
         if found is not None:
             return found
-    raise EditError("Es ist keine Objekt-ID mehr frei")
+    raise EditError(tr("Es ist keine Objekt-ID mehr frei"))
 
 
 def free_name(document, base: str) -> str:
@@ -288,14 +294,14 @@ def _default_objects(document) -> str:
 
 def _keep_default(document, oid: int, what: str):
     if f'JVS-ID="{oid}"' in _default_objects(document):
-        raise EditError(f"{document.name(oid)} ist im Projekt als Vorgabe für neue Objekte eingetragen "
-                        f"und lässt sich hier deshalb nicht {what}")
+        raise EditError(tr("{name} ist im Projekt als Vorgabe für neue Objekte eingetragen und lässt sich hier deshalb nicht {what}",
+                           name=document.name(oid), what=what))
 
 
 def remove_object(document, oid: int) -> tuple[dict, list[int]]:
     """Loescht ein Objekt, das nirgends mehr verwendet wird."""
     if document.sources[oid].cls in MASKS - masks.KINDS.keys():
-        raise EditError(f"{document.name(oid)} lässt sich nicht löschen")
+        raise EditError(tr("{name} lässt sich nicht löschen", name=document.name(oid)))
     users = list(dict.fromkeys(user for user, _ in document.users.get(oid, ()) if user != oid))
     # Makros, die nur im Inhalt selbst haengen, halten es nicht fest. Sie fallen mit weg
     inner = [user for user in users if document.objects[user].type == 28 and user != oid]
@@ -309,8 +315,8 @@ def remove_object(document, oid: int) -> tuple[dict, list[int]]:
     users = [user for user in users if user not in inner]
     if users:
         names = ", ".join(document.name(user) for user in users[:5]) + (" ..." if len(users) > 5 else "")
-        raise EditError(f"{document.name(oid)} wird noch verwendet von: {names}")
-    _keep_default(document, oid, "löschen")
+        raise EditError(tr("{name} wird noch verwendet von: {names}", name=document.name(oid), names=names))
+    _keep_default(document, oid, tr("löschen"))
     files, dead = dict(document.files), [*dead, *inner]
     drop(document, files, dead)
     return files, dead
@@ -320,10 +326,10 @@ def remove_object(document, oid: int) -> tuple[dict, list[int]]:
 def rename(document, oid: int, name: str) -> dict:
     name = name.strip()
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", name):
-        raise EditError(f"Name \"{name}\": erlaubt sind Buchstaben ohne Umlaute, Ziffern und _, vorn keine Ziffer")
+        raise EditError(tr("Name \"{name}\": erlaubt sind Buchstaben ohne Umlaute, Ziffern und _, vorn keine Ziffer", name=name))
     if name.lower() in {other.lower() for key, other in document.names.items() if key != oid}:
-        raise EditError(f"Den Namen {name} gibt es schon")
-    _keep_default(document, oid, "umbenennen")
+        raise EditError(tr("Den Namen {name} gibt es schon", name=name))
+    _keep_default(document, oid, tr("umbenennen"))
     jop = _jop(document)
     return {**document.files, jop: structure.rename(document.files[jop], oid, name)}
 
@@ -340,14 +346,14 @@ def references(document, oid: int) -> list[Field]:
         names = Counter(document.name(i) for i in targets)
         pairs = [(str(i), document.name(i) if names[document.name(i)] == 1 else f"{document.name(i)} ({i})") for i in targets]
         pairs.sort(key=lambda pair: pair[1].lower())
-        found.append(Field(key, title, "", "ref", choices=((("-1", NONE),) if empty else ()) + tuple(pairs)))
+        found.append(Field(key, title, "", "ref", choices=((("-1", tr(NONE)),) if empty else ()) + tuple(pairs)))
     return found
 
 
 def set_reference(document, oid: int, field: Field, text: str) -> dict:
     target = next((int(raw) for raw, title in field.choices if title == text), None)
     if target is None:
-        raise EditError(f"{field.label}: \"{text}\" gibt es nicht")
+        raise EditError(tr("{label}: \"{text}\" gibt es nicht", label=field.label, text=text))
     src, jop = document.sources[oid], _jop(document)
     classes = next(entry[2] for entry in REFERENCES[_kind_of(src)] if entry[0] == field.key)
     if src.cls in MASKS:

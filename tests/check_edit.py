@@ -174,7 +174,7 @@ def copies(jvp: Path, part: int):
     """Kopieren und nochmal verwenden: Bestehendes bleibt gleich, die Kopie gleicht dem Original bis auf ihre Verweise."""
     document, name, count = Document(jvp), jvp.parts[-3], Counter()
     files, before, loose = document.files, snapshot(document), dangling(document)
-    serious = {f.text for f in document.findings if f.level == "Fehler"}
+    serious = {f.text for f in document.findings if f.level == "error"}
     todo = []
     for parent, obj in document.objects.items():
         if obj.type in PLACED | {4}:
@@ -228,7 +228,7 @@ def copies(jvp: Path, part: int):
         mine = [now[i][1]["key_code"] for i in ids.values() if now[i][0] in (5, 6)]
         check(f"{where}: Tastencodes frei {mine[:4]}", all(codes.count(c) == 1 for c in mine) or len(set(codes)) >= 250 or 1 in mine)
         check(f"{where}: keine Reste", dangling(document) <= loose)
-        fresh = [f.text for f in document.findings if f.level == "Fehler" and f.text not in serious]
+        fresh = [f.text for f in document.findings if f.level == "error" and f.text not in serious]
         check(f"{where}: normgerecht {fresh[:2]}", not fresh or all("Reihenfolge" in f for f in fresh))
         document.undo()
         document.reuse(roots, parent, 11, 13)
@@ -295,7 +295,7 @@ def groups(jvp: Path, part: int):
             check(f"{where}: Lage bleibt", [(c, a + x, b + y) for c, a, b in now[box][1]["children"]] == [kids[s] for s in slots])
             check(f"{where}: Bild bleibt", picture(parent) == pictures[parent])
             check(f"{where}: keine Reste", dangling(document) <= loose)
-            check(f"{where}: normgerecht", not [f for f in document.findings if f.level == "Fehler" and f.object_id == box])
+            check(f"{where}: normgerecht", not [f for f in document.findings if f.level == "error" and f.object_id == box])
             document.ungroup(parent, first)
             check(f"{where}: aufgeloest wie vorher", snapshot(document) == before and picture(parent) == pictures[parent])
             check(f"{where}: keine Reste nach dem Aufloesen", dangling(document) <= loose)
@@ -362,7 +362,7 @@ def objects_project(jvp: Path, part: int):
     """Anlegen, Verweise setzen, umbenennen, loeschen: Es aendert sich nur, was soll."""
     document, name = Document(jvp), jvp.parts[-3]
     files, before, loose = document.files, snapshot(document), dangling(document)
-    serious = {f.text for f in document.findings if f.level == "Fehler"}
+    serious = {f.text for f in document.findings if f.level == "error"}
     for key, kind in list(KINDS.items())[part::PARTS]:
         for parent in (parents_for(document, kind) if key in DRAWN or key == "CSoftKey" else [None]):
             where = f"{name}: {key} in {document.name(parent) if parent is not None else '-'}"
@@ -374,7 +374,7 @@ def objects_project(jvp: Path, part: int):
             if parent is not None:
                 old, new = before[parent][1]["children"], now[parent][1]["children"]
                 check(f"{where}: als letztes Kind", new == [*old, (oid, 12, 7) if document.objects[parent].type != 4 else (oid,)])
-            fresh = [f.text for f in document.findings if f.level == "Fehler" and f.text not in serious]
+            fresh = [f.text for f in document.findings if f.level == "error" and f.text not in serious]
             # ein Text im Working Set darf je nach Projekt zu viel sein, ein Objekt selbst nie falsch
             check(f"{where}: normgerecht {fresh[:2]}", not fresh)
             for field in references(document, oid):
@@ -491,7 +491,7 @@ def fill_macro(document, oid, title):
 def attributes_project(jvp: Path, part: int):
     """"Attribut aendern": jedes Attribut jeder Klasse mit dem jetzigen und einem anderen Wert, immer ohne Fehler."""
     document, name, seen = Document(jvp), jvp.parts[-3], set()
-    files, errors = document.files, {f.text for f in document.findings if f.level == "Fehler"}
+    files, errors = document.files, {f.text for f in document.findings if f.level == "error"}
     macro = document.insert("CMacro")
     document.change(macro, macro_rows(document, macro, "command")[-1].field, "Attribut ändern")
 
@@ -529,7 +529,7 @@ def attributes_project(jvp: Path, part: int):
             if other is not None and other != value:
                 document.change(macro, field, other)
                 check(f"{where}: {other!r} kommt zurueck, da ist {row('New Value').value!r}", row("New Value").value == other)
-            fresh = {f.text for f in document.findings if f.level == "Fehler"} - errors
+            fresh = {f.text for f in document.findings if f.level == "error"} - errors
             # Objekte, die sich mit dem neuen Wert gegenseitig enthielten, sieht der Validator im Pool nicht
             check(f"{where}: ohne Fehler {list(fresh)[:2]}", not fresh)
         for bad in ("abc", "-1", "4294967296", ""):
@@ -548,7 +548,7 @@ def attributes_project(jvp: Path, part: int):
 def macros_project(jvp: Path, part: int):
     document, name = Document(jvp), jvp.parts[-3]
     files, before = document.files, snapshot(document)
-    errors = {f.text for f in document.findings if f.level == "Fehler"}
+    errors = {f.text for f in document.findings if f.level == "error"}
     macro = document.insert("CMacro")
     check(f"{name}: nur das Makro neu", {i for i, v in snapshot(document).items() if v != before.get(i)} == {macro} and macro <= 255)
     done = []
@@ -596,7 +596,7 @@ def macros_project(jvp: Path, part: int):
             tried[document.sources[oid].cls, f"Ereignis {event}"] += 1
             document.change(oid, rows()[-2].field, document.name(macro))  # bleibt, damit am Ende alle Ereignisse belegt sind
             document.remove(oid=made)
-        fresh = {f.text for f in document.findings if f.level == "Fehler"} - errors
+        fresh = {f.text for f in document.findings if f.level == "error"} - errors
         check(f"{name}: {obj.type_name} ohne neue Fehler {list(fresh)[:2]}", not fresh)
         for row in reversed(macro_rows(document, oid, "event")):
             if row.value != macros.NO_MACRO:
@@ -658,7 +658,7 @@ def save_macros(jvp: Path, target: Path) -> Path:
             for event in (e for e in EVENTS.get(obj.type, ()) if e not in macros.NOT_OFFERED):
                 field = next(row.field for row in macro_rows(document, oid, "event") if row.field.part[1] == event)
                 document.change(oid, field, document.name(sound))
-    print("   unser Validator:", [f.text for f in document.findings if f.level == "Fehler"] or "keine Fehler", failed or "")
+    print("   unser Validator:", [f.text for f in document.findings if f.level == "error"] or "keine Fehler", failed or "")
     document.save()
     return document.path
 
@@ -669,7 +669,7 @@ def masks_project(jvp: Path):
     shutil.copytree(jvp.parent, folder, ignore=shutil.ignore_patterns("Output", "obj"))
     document, name = Document(folder / jvp.name), jvp.parts[-3]
     files, before, loose = document.files, snapshot(document), dangling(document)
-    errors = {f.text for f in document.findings if f.level == "Fehler"}
+    errors = {f.text for f in document.findings if f.level == "error"}
     start = next(o["active_mask"] for o in document.pool if o.type == 0)
     root = next(i for i, o in document.objects.items() if o.type == 0)
     made = {}
@@ -678,7 +678,7 @@ def masks_project(jvp: Path):
         made[key] = oid = document.insert(key)
         now = snapshot(document)
         check(f"{name}: {title} neu", {i for i in now if now[i] != had.get(i)} == {oid} and now[oid][0] == kind and not now[oid][1]["children"])
-        check(f"{name}: {title} normgerecht", not {f.text for f in document.findings if f.level == "Fehler" and f.object_id == oid} - errors)
+        check(f"{name}: {title} normgerecht", not {f.text for f in document.findings if f.level == "error" and f.object_id == oid} - errors)
         tried[key, "anlegen"] += 1
     for key in ("CDataMask", "CAlarmMask"):
         document.change(made[key], references(document, made[key])[0], document.name(made["CSoftKeyMask"]))
@@ -804,13 +804,13 @@ def pictures_project(jvp: Path):
             for parent in parents_for(document, pictures.KIND)[:3]:
                 where = f"{name}: {title}, {bits} Bit in {document.name(parent)}"
                 picture = pictures.prepare(image, "Mein Bild ä", min(image.width, 60), bits, pictures.has_holes(image))
-                had = {f.text for f in document.findings if f.level == "Fehler"}
+                had = {f.text for f in document.findings if f.level == "error"}
                 oid = document.insert_picture(picture, parent, 12, 7)
                 obj, now = document.objects[oid], snapshot(document)
                 check(f"{where}: Bild", obj.type == 20 and (obj["actual_width"], obj["actual_height"], obj["width"], obj["format"])
                       == (*picture.pixels, picture.width, code) and len(obj["data"]) == picture.size)
                 check(f"{where}: sonst nur das Elternobjekt", {i for i in now if now[i] != before.get(i)} == {oid, parent})
-                fresh = {f.text for f in document.findings if f.level == "Fehler"} - had
+                fresh = {f.text for f in document.findings if f.level == "error"} - had
                 check(f"{where}: normgerecht {list(fresh)[:2]}", not fresh)
                 check(f"{where}: durchsichtig", bool(obj["options"] & 1) == picture.transparent == (title == "Zeichen" and bits > 1))
                 check(f"{where}: keine Farbwarnung", not [f.text for f in document.building if document.name(oid) in f.text])
@@ -958,7 +958,7 @@ def save_transfer(jvp: Path, target: Path, sources=()) -> Path:
             break
         rows = macros.command_rows(document, gap[0])
         document.change(gap[0], next(row[0] for row in rows if row[0].part == ("command", gap[1].part[1])), macros.REMOVE)
-    print("   unser Validator:", [f.text for f in document.findings if f.level == "Fehler"] or "keine Fehler")
+    print("   unser Validator:", [f.text for f in document.findings if f.level == "error"] or "keine Fehler")
     document.save()
     check("gespeichert und neu geladen", Document(document.path).pool == document.pool)
     return document.path
@@ -975,7 +975,7 @@ def save_pictures(jvp: Path, target: Path) -> Path:
                 for width in (image.width, max(1, image.width // 3), image.width * 2):
                     made = document.insert_picture(pictures.prepare(image, title, width, bits, pictures.has_holes(image)), parent, 5, 5)
     document.replace_picture(made, pictures.prepare(sample_images()["Verlauf"], "Ersatz", 100))
-    print("   unser Validator:", [f.text for f in document.findings if f.level == "Fehler"] or "keine Fehler")
+    print("   unser Validator:", [f.text for f in document.findings if f.level == "error"] or "keine Fehler")
     document.save()
     return document.path
 
@@ -1000,7 +1000,7 @@ def save_masks(jvp: Path, target: Path) -> Path:
     document.change(root, references(document, root)[0], "Umbenannte_Maske")
     if not document.users.get(old):
         document.remove(oid=old)
-    print("   unser Validator:", [f.text for f in document.findings if f.level == "Fehler"] or "keine Fehler")
+    print("   unser Validator:", [f.text for f in document.findings if f.level == "error"] or "keine Fehler")
     document.save()
     return document.path
 
@@ -1039,7 +1039,7 @@ def save_objects(jvp: Path, target: Path) -> Path:
             document.group([(parent, 1), (parent, 2), (parent, 3)])  # bleibt gruppiert
             document.group([(parent, 0), (parent, 1)])
             document.ungroup(parent, 0)
-    print("   unser Validator:", [f.text for f in document.findings if f.level == "Fehler"] or "keine Fehler")
+    print("   unser Validator:", [f.text for f in document.findings if f.level == "error"] or "keine Fehler")
     document.save()
     return document.path
 
@@ -1129,7 +1129,7 @@ def own_sizes():
     good = "[display]\nmask_width = 600\nmask_height = 400\nkey_width = 90\nkey_height = 70\n"
 
     def says(text):
-        return any(text in f.text for f in Document(jvp).findings if f.level == "Warnung")
+        return any(text in f.text for f in Document(jvp).findings if f.level == "warning")
 
     check("Masse fehlen: Warnung nennt [display]", says("[display]"))
     for bad in (good.replace("600", "0"), good.replace("600", '"600"'), good.replace("key_height = 70\n", ""), "display = 5\n"):

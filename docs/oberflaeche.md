@@ -1,7 +1,10 @@
 # Oberfläche
 
-Start mit `python -m poolmaker.gui [Projekt.jvp]`, unter Windows auch mit `PoolMaker.bat`, unter Linux mit `PoolMaker.sh`. Eine Projektdatei
-lässt sich auf die `.bat` ziehen.
+[English](oberflaeche.en.md)
+
+Start mit `python -m poolmaker.gui [Projekt.jvp]`, unter Windows auch mit `PoolMaker.bat`, unter Linux
+mit `PoolMaker.sh`. Eine Projektdatei lässt sich auf die `.bat` ziehen. Beim ersten Start richten beide die
+Python-Umgebung in `.venv` ein.
 
 Links steht der Objektbaum, in der Mitte die Maske, rechts die Eigenschaften, unten die Meldungen. Reiter in der
 Mitte zeigen außerdem die Vorschau mit Softkeys und eine sortierbare Liste aller Objekte.
@@ -11,6 +14,11 @@ Mitte zeigen außerdem die Vorschau mit Softkeys und eine sortierbare Liste alle
 - Nach jeder Änderung wird der ganze Pool neu gebaut und geprüft. Macht eine Änderung den Pool fehlerhaft, wird sie zurückgenommen.
 - Auf die Platte kommt erst etwas mit Strg+S. Hat ein anderes Programm die Datei inzwischen geändert, wird nicht gespeichert.
 - Der Build bricht bei Fehlern ab und schreibt dann nichts.
+
+## Sprache
+
+*Ansicht > Sprache / Language* schaltet zwischen Deutsch und Englisch um. Das wirkt sofort, Projekt, ungespeicherte
+Änderungen und Rückgängig bleiben. Die Wahl wird gemerkt, beim ersten Start gilt die Sprache von Windows.
 
 ## Softkeys und Terminal
 

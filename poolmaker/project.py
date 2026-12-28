@@ -5,6 +5,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
+from .language import tr
+
 PROXY_BASE = 4194304
 
 
@@ -105,7 +107,7 @@ def load(jvp: Path, files: dict[Path, bytes] | None = None) -> Project:
             proxies[oid] = (props, _refs(el))
             continue
         if oid in sources:
-            raise ValueError(f"Objekt-ID {oid} ist doppelt vergeben")
+            raise ValueError(tr("Objekt-ID {oid} ist doppelt vergeben", oid=oid))
         sources[oid] = Source(oid, el.get("Class"), el.get("ObjectName") or "", props,
                               refs=_refs(el), events=_events(el), commands=_commands(el),
                               labels=_labels(el), planes=_planes(el))
@@ -116,7 +118,7 @@ def load(jvp: Path, files: dict[Path, bytes] | None = None) -> Project:
                 plain.append(ref)
                 continue
             if ref not in proxies:
-                raise ValueError(f"{src.name} ({src.id}): Proxy {ref} fehlt")
+                raise ValueError(tr("{name} ({id}): Proxy {ref} fehlt", name=src.name, id=src.id, ref=ref))
             p, targets = proxies[ref]
             src.children += [Placement(t, float(p["Left"]), float(p["Top"]), None, str(ref)) for t in targets]
         src.refs = plain

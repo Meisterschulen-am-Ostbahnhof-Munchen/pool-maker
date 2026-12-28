@@ -19,7 +19,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from poolmaker import copying, gui, macros, objects  # noqa: E402
-from poolmaker.gui import ID, ColorDialog, CopyDialog, SeriesDialog, SettingsDialog, Window, german  # noqa: E402
+from poolmaker.gui import ID, ColorDialog, CopyDialog, SeriesDialog, SettingsDialog, Window, qt_texts  # noqa: E402
 from poolmaker.iop import serialize  # noqa: E402
 from poolmaker.render import BACK, NEXT  # noqa: E402
 from poolmaker.settings import Settings  # noqa: E402
@@ -46,7 +46,7 @@ temp = Path(tempfile.mkdtemp())
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(temp))  # nicht die echten Einstellungen
 app = QApplication([])
-german(app)
+qt_texts(app)
 window = Window()
 window.settings = QSettings(str(temp / "test.ini"), QSettings.Format.IniFormat)
 reports = []

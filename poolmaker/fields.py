@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from .generator import FONT_SIZES, half_angle
 from .iop import TYPES
+from .language import tr
 from .palette import PALETTE, color_index
 from .project import Source
 
@@ -24,7 +25,7 @@ class EditError(ValueError):
 @dataclass(frozen=True)
 class Field:
     key: str    # Feld im Pool, bestimmt auch den erlaubten Bereich
-    label: str
+    title: str  # deutsch, angezeigt wird label
     prop: str   # Eigenschaft im Projekt
     kind: str   # color, int, float, bool, choice, text, number, font, ref, name, place, angle, points
     mask: bool = False  # steht in der .jvi statt in der .jop
@@ -32,6 +33,10 @@ class Field:
     limits: tuple = ()
     colors: int = 256
     part: tuple = ()  # Makros: welcher Befehl, Wert oder welches Ereignis, siehe macros.py
+
+    @property
+    def label(self) -> str:
+        return tr(self.title)
 
     def range(self, kind: int) -> tuple:
         return self.limits or RANGES.get(dict(TYPES[kind][1]).get(self.key, "H"), RANGES["H"])
@@ -172,7 +177,7 @@ def place_values(src: Source, x: int, y: int, prefix: str) -> dict[str, str]:
     """Neue Lage eines Kindes im Projekt. x und y wie im Pool."""
     for name, value in (("X", x), ("Y", y)):
         if not -32768 <= value <= 32767:
-            raise EditError(f"{name} = {value}, erlaubt ist -32768 bis 32767")
+            raise EditError(tr("{name} = {value}, erlaubt ist -32768 bis 32767", name=name, value=value))
     edge = 4 if src.cls == "CButton" else 0  # das Projekt zaehlt ab Aussenkante, siehe Generator
     left, top = x + edge, y + edge
     one, zero = "(1.0000000000000000)", "(0.0000000000000000)"
@@ -191,7 +196,7 @@ def unescape(text: str) -> str:
         pair = text[i:i + 2]
         found = {"\\\\": "\\", "\\r": "\r", "\\n": "\n"}.get(pair)
         if pair[0] == "\\" and found is None:
-            raise EditError("Nach \\ ist nur r, n oder \\ erlaubt")
+            raise EditError(tr("Nach \\ ist nur r, n oder \\ erlaubt"))
         out += found or pair[0]
         i += 2 if found else 1
     return out
@@ -213,13 +218,13 @@ def current(field: Field, src: Source, pool: dict):
     if field.kind == "points":
         return points_text(pool["points"])
     if field.key == "direction":
-        return dict(field.choices)[str(pool["direction"])]
+        return dict(pairs(field))[str(pool["direction"])]
     if field.kind == "color":
         return str(color_index(int(raw), field.colors))
     if field.kind == "bool":
         return raw == field.choices[0] if field.prop == "BackMode" else float(raw or 0) > 400 if field.prop == "Weight" else float(raw or 0) != 0
     if field.kind == "choice":
-        return dict(field.choices).get(raw, field.choices[0][1])
+        return dict(pairs(field)).get(raw, pairs(field)[0][1])
     if field.kind == "text":
         return escape(decode_text(raw))
     if field.kind == "font":
@@ -229,10 +234,15 @@ def current(field: Field, src: Source, pool: dict):
     return str(pool[field.key])
 
 
+def pairs(field: Field) -> tuple:
+    """Die Auswahl mit den Texten zum Anzeigen. Bei Verweisen sind es Namen, die bleiben, wie sie sind."""
+    return tuple((raw, tr(text)) for raw, text in field.choices) if field.kind == "choice" else field.choices
+
+
 def options(field: Field) -> list[str]:
     if field.kind == "font":
         return [f"{w}x{h}" for w, h in FONT_SIZES]
-    return [text for _, text in field.choices] if field.kind in ("choice", "ref") else []
+    return [text for _, text in pairs(field)] if field.kind in ("choice", "ref") else []
 
 
 def points_text(points) -> str:
@@ -244,9 +254,9 @@ def parse_points(label: str, text: str, count: tuple, limits: tuple) -> list[tup
     one = r"\(\s*(-?\d+)\s*[,;]\s*(-?\d+)\s*\)"
     points = [(int(x), int(y)) for x, y in re.findall(one, text)]
     if re.sub(one, "", text).strip(" ,;\t") or not count[0] <= len(points) <= count[1]:
-        raise EditError(f"{label}: bitte {count[0]} bis {count[1]} Punkte in der Form (x,y)(x,y)")
+        raise EditError(tr("{label}: bitte {count} bis {count2} Punkte in der Form (x,y)(x,y)", label=label, count=count[0], count2=count[1]))
     if any(not limits[0] <= number <= limits[1] for point in points for number in point):
-        raise EditError(f"{label}: erlaubt ist je Koordinate {limits[0]} bis {limits[1]}")
+        raise EditError(tr("{label}: erlaubt ist je Koordinate {limits} bis {limits2}", label=label, limits=limits[0], limits2=limits[1]))
     return points
 
 
@@ -264,16 +274,16 @@ def _line(field: Field, src: Source, value) -> dict[str, str]:
     size[field.key] = value
     w, h = size["width"], size["height"]
     if field.key == "direction" and not (w and h):
-        raise EditError("Eine Linie ohne Breite oder Höhe hat keine Richtung")
+        raise EditError(tr("Eine Linie ohne Breite oder Höhe hat keine Richtung"))
     return _outline(src.props, ((w, 0), (0, h)) if size["direction"] else ((0, 0), (w, h)))
 
 
 def _turn(field: Field, src: Source, degrees: int) -> dict[str, str]:
     """Im Projekt liegt das Ende immer hinter dem Anfang und darf deshalb ueber 360 gehen."""
     if not 0 <= degrees <= 360:
-        raise EditError(f"{field.label}: {degrees}, erlaubt ist 0 bis 360")
+        raise EditError(tr("{label}: {degrees}, erlaubt ist 0 bis 360", label=field.label, degrees=degrees))
     if degrees % 2:
-        raise EditError(f"{field.label}: Es gehen nur gerade Zahlen, der Pool kennt Winkel in Schritten von 2 Grad")
+        raise EditError(tr("{label}: Es gehen nur gerade Zahlen, der Pool kennt Winkel in Schritten von 2 Grad", label=field.label))
     if src.cls == "CEllipse":
         return {field.prop: str(degrees)}
     start, end = (2 * half_angle(src.num(key)) for key in ("StartAngle", "EndAngle"))
@@ -294,15 +304,15 @@ def changes(field: Field, src: Source, kind: int, value) -> dict[str, str]:
         return {field.prop: on if value else off}
     value = str(value) if field.kind == "text" else str(value).strip()
     if field.kind == "choice":
-        found = [raw for raw, text in field.choices if text == value]
+        found = [raw for raw, text in pairs(field) if text == value]
         if not found:
-            raise EditError(f"{field.label}: \"{value}\" gibt es nicht")
+            raise EditError(tr("{label}: \"{value}\" gibt es nicht", label=field.label, value=value))
         return _line(field, src, int(found[0])) if src.cls == "CLine" else {field.prop: found[0]}
     if field.kind == "points":
         return _outline(props, parse_points(field.label, value, (3, 255), (0, 65535)))
     if field.kind == "font":
         if value not in options(field):
-            raise EditError(f"Schriftgröße {value} gibt es nicht")
+            raise EditError(tr("Schriftgröße {value} gibt es nicht", value=value))
         width, height = FONT_SIZES[options(field).index(value)]
         new = {"Width": width, "Height": height, "Size": height * 3 // 4, "PointWidth": width * 3 // 4}
         return {key: str(number) for key, number in new.items() if key in props}
@@ -311,11 +321,11 @@ def changes(field: Field, src: Source, kind: int, value) -> dict[str, str]:
         try:
             size = len(text.encode("latin-1"))
         except UnicodeEncodeError as err:
-            raise EditError(f"Das Zeichen \"{text[err.start]}\" gibt es im Zeichensatz Latin-1 nicht") from None
+            raise EditError(tr("Das Zeichen \"{text}\" gibt es im Zeichensatz Latin-1 nicht", text=text[err.start])) from None
         if "\0" in text:
-            raise EditError("Das Zeichen mit Code 0 ist nicht erlaubt")
+            raise EditError(tr("Das Zeichen mit Code 0 ist nicht erlaubt"))
         if size > field.limits[1]:
-            raise EditError(f"{size} Zeichen, erlaubt sind {field.limits[1]}")
+            raise EditError(tr("{size} Zeichen, erlaubt sind {value}", size=size, value=field.limits[1]))
         new = {field.prop: encode_text(text)}
         if field.prop == "Text":  # Texte stehen im Projekt doppelt, gebaut wird aus Value
             new["Value"] = new["Text"]
@@ -326,25 +336,25 @@ def changes(field: Field, src: Source, kind: int, value) -> dict[str, str]:
         try:
             number = float(value.replace(",", "."))
         except ValueError:
-            raise EditError(f"{field.label}: \"{value}\" ist keine Zahl") from None
+            raise EditError(tr("{label}: \"{value}\" ist keine Zahl", label=field.label, value=value)) from None
         if not math.isfinite(number) or abs(number) > 3.4e38:
-            raise EditError(f"{field.label}: {value} ist zu gross")
+            raise EditError(tr("{label}: {value} ist zu gross", label=field.label, value=value))
         return _with_text(field, src, {field.prop: _plain(number)})
     try:
         number = int(value)
     except ValueError:
-        raise EditError(f"{field.label}: \"{value}\" ist keine ganze Zahl") from None
+        raise EditError(tr("{label}: \"{value}\" ist keine ganze Zahl", label=field.label, value=value)) from None
     if field.kind == "angle":
         return _turn(field, src, number)
     if field.kind == "color":
         if not 0 <= number < field.colors:
-            raise EditError(f"{field.label}: {number}, erlaubt ist 0 bis {field.colors - 1}")
+            raise EditError(tr("{label}: {number}, erlaubt ist 0 bis {value}", label=field.label, number=number, value=field.colors - 1))
         red, green, blue = PALETTE[number]
         new = {field.prop: str(red | green << 8 | blue << 16)}
         return {**new, "ForeColor": new[field.prop]} if src.cls == "CFillStyle" else new
     low, high = field.range(kind)
     if not low <= number <= high:
-        raise EditError(f"{field.label}: {number}, erlaubt ist {low} bis {high}")
+        raise EditError(tr("{label}: {number}, erlaubt ist {low} bis {high}", label=field.label, number=number, low=low, high=high))
     if field.kind == "number":
         return _with_text(field, src, {field.prop: encode_text(str(number))})
     if src.cls == "CLine":

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .language import tr
+
 ENDINGS = ("_Scrolling_Parent", "_Scrolling_Content", "_Scrollbar_Parent", "_Scrollbar_Content")
 # Aufgabe -> Woerter im Namen des Softkeys. Reihenfolge zaehlt: "PageUp" darf nicht als "Up" gelten.
 ROLES = {
@@ -81,10 +83,10 @@ def _keys(project, parent) -> dict[str, tuple[int, int]]:
     host = next((s for _, s in sorted(project.objects.items())
                  if "SoftKeyMask" in s.mask and any(child.target == parent.id for child in s.children)), None)
     if host is None:
-        raise ValueError("Maske zur Liste nicht gefunden")
+        raise ValueError(tr("Maske zur Liste nicht gefunden"))
     keymask = project.objects.get(int(host.mask["SoftKeyMask"] or -1))
     if keymask is None:
-        raise ValueError(f"{host.name} hat keine Soft Key Mask")
+        raise ValueError(tr("{name} hat keine Soft Key Mask", name=host.name))
     free = [(_real(project, child.target), child.target) for child in keymask.children]
     free = [pair for pair in free if pair[0] is not None]
     out = {}
@@ -100,21 +102,21 @@ def _scroll(project, sources, note) -> Scroll:
     parent, content, bar, slider = sources
     row = _row_height(project, content)
     if not row:
-        raise ValueError("Zeilenhoehe nicht erkennbar, es braucht mindestens zwei Zeilen")
+        raise ValueError(tr("Zeilenhoehe nicht erkennbar, es braucht mindestens zwei Zeilen"))
     indicator = project.objects.get(slider.children[0].target) if slider.children else None
     if indicator is None or not indicator.props.get("Height"):
-        raise ValueError(f"{slider.name} enthaelt keinen Schieber mit Hoehe")
+        raise ValueError(tr("{name} enthaelt keinen Schieber mit Hoehe", name=slider.name))
     offset = next((int(child.y) for child in bar.children if child.target == slider.id), None)
     if offset is None:
-        raise ValueError(f"{slider.name} liegt nicht in {bar.name}")
+        raise ValueError(tr("{name} liegt nicht in {name2}", name=slider.name, name2=bar.name))
     try:
         keys = _keys(project, parent)
         missing = [role for role in ROLES if role not in keys]
         if missing:
-            note(f"kein Softkey fuer {', '.join(missing)} gefunden, dort steht 65535")
+            note(tr("kein Softkey fuer {join} gefunden, dort steht 65535", join=', '.join(missing)))
     except ValueError as err:
         keys = {}
-        note(f"{err}, alle Softkeys stehen auf 65535")
+        note(tr("{err}, alle Softkeys stehen auf 65535", err=err))
     return Scroll(parent.id, content.id, row, bar.id, slider.id, offset, _height(bar) - _height(indicator),
                   max(0, (_height(content) - _height(parent)) // row), max(1, _height(parent) // row), keys)
 
@@ -129,11 +131,11 @@ def find_scrolls(project, warnings) -> dict[str, Scroll]:
     for name, found in sorted(groups.items()):
         if len(found) < len(ENDINGS):
             missing = ", ".join(name + ending for index, ending in enumerate(ENDINGS) if index not in found)
-            warnings.append(f"Scroll-Liste {name}: es fehlt {missing}")
+            warnings.append(tr("Scroll-Liste {name}: es fehlt {missing}", name=name, missing=missing))
             continue
         try:
             out[name] = _scroll(project, [found[index] for index in range(4)],
-                                lambda text, name=name: warnings.append(f"Scroll-Liste {name}: {text}"))
+                                lambda text, name=name: warnings.append(tr("Scroll-Liste {name}: {text}", name=name, text=text)))
         except ValueError as err:
-            warnings.append(f"Scroll-Liste {name}: {err}")
+            warnings.append(tr("Scroll-Liste {name}: {err}", name=name, err=err))
     return out

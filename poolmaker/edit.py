@@ -7,6 +7,7 @@ from pathlib import Path
 from xml.parsers import expat
 
 from .fields import EditError
+from .language import tr
 
 OBJECT = ["JetView-ObjectPool", "Objects", "Object", "PropertySheet", "Property", "Value"]
 MASK = ["JetView-Document", "PropertySheets", "PropertySheet", "Property", "Value"]
@@ -36,7 +37,7 @@ def locate(data: bytes, oid: int | str | None, component=False) -> dict[str, tup
         at = parser.CurrentByteIndex
         match = _VALUE.match(data, at)
         if not match:
-            raise EditError("Unerwarteter Aufbau der Projektdatei")
+            raise EditError(tr("Unerwarteter Aufbau der Projektdatei"))
         group = 1 if match[1] is not None else 2 if match[2] is not None else 0
         sheet, name = names[-3].get("Name"), names[-2].get("Name")
         span = (*match.span(group), group == 0)  # <Value/> wird als Ganzes ersetzt
@@ -51,7 +52,7 @@ def locate(data: bytes, oid: int | str | None, component=False) -> dict[str, tup
     try:
         parser.Parse(data, True)
     except expat.ExpatError as err:
-        raise EditError(f"Projektdatei ist nicht lesbar: {err}") from err
+        raise EditError(tr("Projektdatei ist nicht lesbar: {err}", err=err)) from err
     return found
 
 
@@ -60,9 +61,9 @@ def replace_values(data: bytes, oid: int | str | None, new: dict[str, str], comp
     spans = locate(data, oid, component)
     missing = [name for name in new if name not in spans]
     if missing:
-        raise EditError(f"Eigenschaft {missing[0]} fehlt in der Projektdatei")
+        raise EditError(tr("Eigenschaft {missing} fehlt in der Projektdatei", missing=missing[0]))
     if any(re.search(r"[<>&\]]", value) for value in new.values()):
-        raise EditError("Unerlaubtes Zeichen im Projektwert")
+        raise EditError(tr("Unerlaubtes Zeichen im Projektwert"))
     for (start, end, empty), value in sorted(((spans[name], value) for name, value in new.items()), reverse=True):
         old, text = data[start:end], value.encode("ascii")
         if empty:
@@ -78,8 +79,8 @@ def write_files(files: dict[Path, bytes], before: dict[Path, bytes]) -> None:
     Was darin fehlt, ist eine neue Datei und darf es noch nicht geben."""
     for path in files:
         if (path.read_bytes() if path.is_file() else None) != before.get(path):
-            raise EditError(f"{path.name} wurde inzwischen von einem anderen Programm geändert. Es wurde nichts gespeichert. "
-                            "Mit \"Neu laden\" kommt der neue Stand, die eigenen Änderungen gehen dabei verloren.")
+            raise EditError(tr("{name} wurde inzwischen von einem anderen Programm geändert. Es wurde nichts gespeichert. Mit \"Neu laden\" "
+                               "kommt der neue Stand, die eigenen Änderungen gehen dabei verloren.", name=path.name))
     temps = {}
     try:
         for path, data in files.items():

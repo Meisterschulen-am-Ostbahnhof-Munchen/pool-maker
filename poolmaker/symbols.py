@@ -13,6 +13,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .language import tr
 from .scroll import Scroll, find_scrolls
 
 SIZES = ("ISO_DESIGNATOR_WIDTH", "ISO_DESIGNATOR_HEIGHT", "ISO_MASK_SIZE", "MASK_WIDTH", "MASK_HEIGHT")
@@ -77,12 +78,12 @@ def _own_sizes(path: Path) -> dict[str, int]:
     keys = ("key_width", "key_height", "mask_width", "mask_height")
     display = tomllib.loads(path.read_text(encoding="utf-8")).get("display") if path.is_file() else None
     if display is None:
-        raise ValueError("Die Masse von Maske und Softkeys fehlen. Sie stehen in der JVER.xml neben dem Projekt oder "
-                         "in der poolmaker.toml unter [display]: " + ", ".join(keys))
+        raise ValueError(tr("Die Masse von Maske und Softkeys fehlen. Sie stehen in der JVER.xml neben dem Projekt oder in der "
+                            "poolmaker.toml unter [display]: ") + ", ".join(keys))
     values = [display.get(key) if isinstance(display, dict) else None for key in keys]
     for key, value in zip(keys, values):
         if type(value) is not int or not 0 < value <= 65535:
-            raise ValueError(f"poolmaker.toml, [display]: {key} fehlt oder ist keine Zahl von 1 bis 65535")
+            raise ValueError(tr("poolmaker.toml, [display]: {key} fehlt oder ist keine Zahl von 1 bis 65535", key=key))
     return dict(zip(SIZES, (values[0], values[1], values[2], values[2], values[3])))
 
 
@@ -93,12 +94,12 @@ def project_sizes(project) -> dict[str, int]:
         return _own_sizes(project.folder / "poolmaker.toml")
     settings = ET.parse(path).getroot().find("DisplaySettings")
     if settings is None:
-        raise ValueError(f"{path.name} enthaelt keine DisplaySettings")
+        raise ValueError(tr("{name} enthaelt keine DisplaySettings", name=path.name))
     out = {}
     for name, key in zip(SIZES, ("KeyWidth", "KeyHeight", "MaskWidth", "MaskWidth", "MaskHeight")):
         text = (settings.findtext(key) or "").strip()
         if not text.isdigit():
-            raise ValueError(f"{path.name}: {key} fehlt oder ist keine Zahl")
+            raise ValueError(tr("{name}: {key} fehlt oder ist keine Zahl", name=path.name, key=key))
         out[name] = int(text)
     return out
 
@@ -106,7 +107,7 @@ def project_sizes(project) -> dict[str, int]:
 def _objects(project) -> dict[str, int]:
     names = {oid: source.name for oid, source in sorted(project.objects.items())}
     double = {name for name, count in Counter([*names.values(), *SIZES, VERSION_LABEL]).items() if count > 1}
-    errors = [f"{name or '(ohne Namen)'} ({oid}): " + ("Name ist mehrfach vergeben" if name else "Name fehlt")
+    errors = [f"{name or tr('(ohne Namen)')} ({oid}): " + (tr("Name ist mehrfach vergeben") if name else tr("Name fehlt"))
               for oid, name in names.items() if not name or name in double]
     if errors:
         raise ValueError("\n".join(errors))
@@ -144,12 +145,12 @@ def _bar(source) -> Bar:
     value = {key: float(source.props[f"Bargraph.{key}"]) for key in ("Min", "Max")}
     kind = int(source.props["Bargraph.Type"])
     if kind not in (1, 2, 3, 4):
-        raise ValueError(f"Typ {kind} ist kein gerader Balken")
+        raise ValueError(tr("Typ {kind} ist kein gerader Balken", kind=kind))
     length = float(source.props["Height" if kind < 3 else "Width"])
     if not all(map(math.isfinite, (length, *value.values()))):
-        raise ValueError("Werte muessen endlich sein")
+        raise ValueError(tr("Werte muessen endlich sein"))
     if math.isclose(value["Min"], value["Max"]):
-        raise ValueError("Min und Max sind gleich")
+        raise ValueError(tr("Min und Max sind gleich"))
     if abs(length - round(length)) < 0.01:
         length = float(round(length))
     return Bar(length, value["Min"], value["Max"], kind)
@@ -163,8 +164,8 @@ def _bars(project, warnings) -> tuple[dict[str, Bar], dict[str, SplitBar]]:
         try:
             bar = _bar(source)
         except (KeyError, ValueError) as err:
-            warnings.append(f"{source.name} ({source.id}): keine Balken-Konstanten, "
-                            + (f"{err} fehlt" if isinstance(err, KeyError) else str(err)))
+            warnings.append(tr("{name} ({id}): keine Balken-Konstanten, ", name=source.name, id=source.id)
+                            + (tr("{err} fehlt", err=err) if isinstance(err, KeyError) else str(err)))
             continue
         half = re.fullmatch(r"(.*)_(links|rechts)", source.name)
         if half:
@@ -174,12 +175,12 @@ def _bars(project, warnings) -> tuple[dict[str, Bar], dict[str, SplitBar]]:
     splits = {}
     for name, sides in sorted(halves.items()):
         if len(sides) != 2:
-            warnings.append(f"{name}_{next(iter(sides))}: geteilter Balken ohne zweite Haelfte")
+            warnings.append(tr("{name}_{next}: geteilter Balken ohne zweite Haelfte", name=name, next=next(iter(sides))))
             continue
         (left, a), (right, b) = sides["links"], sides["rechts"]
         if (a.min, a.max) != (b.min, b.max):
-            warnings.append(f"{name}: linke und rechte Haelfte haben verschiedene Bereiche, "
-                            f"{a.min} bis {a.max} und {b.min} bis {b.max}")
+            warnings.append(tr("{name}: linke und rechte Haelfte haben verschiedene Bereiche, {min} bis {max} und {min2} bis {max2}", name=name,
+                               min=a.min, max=a.max, min2=b.min, max2=b.max))
             continue
         splits[name] = SplitBar(left, right, a.min, a.max)
     return dict(sorted(bars.items())), splits
@@ -200,8 +201,8 @@ def _markers(project, warnings) -> dict[str, Marker]:
         child = project.objects.get(source.children[0].target) if source.children else None
         outer, inner = _width(source), _width(child) if child else None
         if outer is None or inner is None:
-            warnings.append(f"{source.name} ({source.id}): kein Positionsmarker, "
-                            + ("Kindobjekt fehlt" if child is None else "Breite fehlt"))
+            warnings.append(tr("{name} ({id}): kein Positionsmarker, ", name=source.name, id=source.id)
+                            + (tr("Kindobjekt fehlt") if child is None else tr("Breite fehlt")))
             continue
         out[source.name.removesuffix("_Sollwertmarker")] = Marker(child.id, source.id, outer - inner, source.children[0].x)
     return out
@@ -210,7 +211,7 @@ def _markers(project, warnings) -> dict[str, Marker]:
 def build_symbols(project) -> Symbols:
     warnings = []
     numerics = _numerics(project)
-    warnings += [f"{name} ({number.id}): Felder mit verschiedener Skalierung, {'; '.join(number.conflicts)}"
+    warnings += [tr("{name} ({id}): Felder mit verschiedener Skalierung, {join}", name=name, id=number.id, join='; '.join(number.conflicts))
                  for name, number in numerics.items() if number.conflicts]
     return Symbols(project_sizes(project), _objects(project), numerics, *_bars(project, warnings),
                    _markers(project, warnings), find_scrolls(project, warnings), warnings)

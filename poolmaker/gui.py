@@ -12,11 +12,11 @@ from pathlib import Path
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import (QEvent, QLibraryInfo, QPoint, QRect, QRectF, QSettings, QSignalBlocker, QSortFilterProxyModel, Qt, QTimer,
                             QTranslator, Signal)
-from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QIcon, QKeySequence, QPainter, QPen, QPixmap, QStandardItem,
+from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QCursor, QIcon, QKeySequence, QPainter, QPen, QPixmap, QStandardItem,
                            QStandardItemModel)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog,
                                QFormLayout, QGraphicsScene,
-                               QGraphicsView, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox,
+                               QGraphicsView, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenuBar, QMessageBox,
                                QPushButton, QSpinBox, QStyledItemDelegate, QTableView, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QToolTip, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -25,6 +25,8 @@ from .document import Document, DocumentError, Row
 from .edit import EditError
 from .fields import PLACE, PLACED, options
 from .iop import TYPES
+from . import language
+from .language import shown, tr
 from .objects import DRAWN, KINDS, accepts
 from .palette import PALETTE, color_index
 from .render import BACK, PLACES, key_pages, navigation_keys
@@ -34,7 +36,7 @@ from .validate import NULL
 
 ID = Qt.ItemDataRole.UserRole
 ROW = ID + 1  # Zeile aus document.rows
-LEVEL_COLORS = {"Fehler": "#c62828", "Warnung": "#b26a00", "Hinweis": "#1565c0"}
+LEVEL_COLORS = {"error": "#c62828", "warning": "#b26a00", "hint": "#1565c0"}
 
 
 def swatch(rgb, size=14) -> QIcon:
@@ -268,7 +270,7 @@ class Preview(QWidget):
         self.document = self.mask = self.softkeys = None
         self.page, self.pages = 0, 1
         self.canvas = Canvas()
-        self.back, self.next, self.info = QPushButton("Zurück"), QPushButton("Weiter"), QLabel()
+        self.back, self.next, self.info = QPushButton(tr("Zurück")), QPushButton(tr("Weiter")), QLabel()
         self.pager = QWidget()
         bar = QHBoxLayout(self.pager)
         bar.setContentsMargins(0, 0, 0, 0)
@@ -316,12 +318,13 @@ class Preview(QWidget):
         self.next.setEnabled(self.page < self.pages - 1)
         for button in (self.back, self.next):  # nur wenn das Terminal eigene Blaettertasten hat
             button.setVisible(self.pages > 1 and not settings.navigation)
-        text = f"{len(keys)} Tasten"
+        text = tr("{count} Tasten", count=len(keys))
         if self.pages > 1:
             first = self.page * size + 1
-            text = f"Seite {self.page + 1} von {self.pages}, Tasten {first} bis {first + len(shown) - 1} von {len(keys)}"
+            text = tr("Seite {value} von {pages}, Tasten {first} bis {value2} von {count}", value=self.page + 1, pages=self.pages, first=first,
+                      value2=first + len(shown) - 1, count=len(keys))
         if len(keys) > len(usable):
-            text += f", <span style='color:#e53935'><b>{len(keys) - len(usable)} nicht erreichbar</b></span>"
+            text += ", <span style='color:#e53935'><b>" + tr("{count} nicht erreichbar", count=len(keys) - len(usable)) + "</b></span>"
         self.info.setText(text)
         self.pager.setVisible(self.pages > 1 or len(keys) > len(usable))
 
@@ -349,8 +352,8 @@ class ColorTable(QWidget):
     def blocked(self, index: int) -> str:
         """Warum eine Farbe nicht waehlbar ist, sonst leer."""
         if self.terminal and self.same(index) >= self.terminal:
-            return f"Das Terminal kann nur {self.terminal} Farben"
-        return "Hier nicht erlaubt" if index >= self.limit else ""
+            return tr("Das Terminal kann nur {terminal} Farben", terminal=self.terminal)
+        return tr("Hier nicht erlaubt") if index >= self.limit else ""
 
     @staticmethod
     def same(index: int) -> int:
@@ -391,9 +394,9 @@ class ColorTable(QWidget):
             else:
                 text = f"{index}: #{bytes(self.colors[index]).hex().upper()}"
                 if index >= 232:
-                    text += "\nHerstellerabhängig, sieht auf jedem Terminal anders aus"
+                    text += tr("\nHerstellerabhängig, sieht auf jedem Terminal anders aus")
                 if self.same(index) != index:
-                    text += f"\nGleicher Farbwert wie {self.same(index)}, das Projekt kann beide nicht unterscheiden"
+                    text += tr("\nGleicher Farbwert wie {same}, das Projekt kann beide nicht unterscheiden", same=self.same(index))
                 QToolTip.showText(event.globalPos(), "\n".join(x for x in (text, self.blocked(index)) if x), self)
             return True
         return super().event(event)
@@ -408,8 +411,8 @@ class ColorDialog(QDialog):
         self.table.chosen.connect(self.choose)
         layout = QVBoxLayout(self)
         layout.addWidget(self.table)
-        layout.addWidget(QLabel("\"=12\" heißt: gleicher Farbwert wie 12, ein Klick wählt die 12. Durchgestrichene sind nicht wählbar. "
-                                "Ab 232 legt der Hersteller des Terminals die Farbe fest.", wordWrap=True))
+        layout.addWidget(QLabel(tr("\"=12\" heißt: gleicher Farbwert wie 12, ein Klick wählt die 12. Durchgestrichene sind nicht wählbar. Ab "
+                                   "232 legt der Hersteller des Terminals die Farbe fest."), wordWrap=True))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -465,38 +468,39 @@ class SettingsDialog(QDialog):
     def __init__(self, parent, document: Document):
         super().__init__(parent)
         self.document = document
-        self.setWindowTitle("Projekteinstellungen")
+        self.setWindowTitle(tr("Projekteinstellungen"))
         self.setMinimumWidth(520)
         self.real, self.navigation, self.virtual, self.per_line = (QSpinBox() for _ in range(4))
-        self.place, self.file = QComboBox(), QLineEdit(placeholderText="keine, geprüft wird nur nach VT-Version")
+        self.place, self.file = QComboBox(), QLineEdit(placeholderText=tr("keine, geprüft wird nur nach VT-Version"))
         for box, low in ((self.real, 1), (self.virtual, 6), (self.per_line, 1)):
             box.setRange(low, 64)
         self.navigation.setRange(0, 2)
-        self.navigation.setSpecialValueText("0 (eigene Tasten am Gerät)")
+        self.navigation.setSpecialValueText(tr("0 (eigene Tasten am Gerät)"))
         self.real.valueChanged.connect(lambda real: self.navigation.setMaximum(min(2, real - 1)))
-        self.place.addItems(PLACES)
+        for place in PLACES:  # gespeichert wird der deutsche Text
+            self.place.addItem(tr(place), place)
         settings = document.settings
-        self.place.setCurrentText(settings.place)
+        self.place.setCurrentIndex(self.place.findData(settings.place))
         self.per_line.setValue(settings.per_line)
         self.file.setText(settings.terminal)
         self.real.setValue(settings.real)
         self.navigation.setValue(settings.navigation)
         self.virtual.setValue(settings.virtual)
-        browse = QPushButton("Wählen ...")
+        browse = QPushButton(tr("Wählen ..."))
         browse.clicked.connect(self.browse)
         line = QHBoxLayout()
         line.addWidget(self.file)
         line.addWidget(browse)
-        keys = QGroupBox("Softkeys")
+        keys = QGroupBox(tr("Softkeys"))
         form = QFormLayout(keys)
-        form.addRow("Reale (gleichzeitig zu sehen)", self.real)
-        form.addRow("Davon zum Blättern belegt", self.navigation)
-        form.addRow("Virtuelle (höchstens je Maske)", self.virtual)
-        form.addRow("Anordnung", self.place)
-        form.addRow("Tasten je Spalte", self.per_line)
-        terminal = QGroupBox("Terminal")
+        form.addRow(tr("Reale (gleichzeitig zu sehen)"), self.real)
+        form.addRow(tr("Davon zum Blättern belegt"), self.navigation)
+        form.addRow(tr("Virtuelle (höchstens je Maske)"), self.virtual)
+        form.addRow(tr("Anordnung"), self.place)
+        form.addRow(tr("Tasten je Spalte"), self.per_line)
+        terminal = QGroupBox(tr("Terminal"))
         form = QFormLayout(terminal)
-        form.addRow("Terminaldatei", line)
+        form.addRow(tr("Terminaldatei"), line)
         self.note = QLabel(wordWrap=True)
         form.addRow(self.note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -505,8 +509,8 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(keys)
         layout.addWidget(terminal)
-        where = "Gespeichert in poolmaker.toml neben dem Projekt." if document.is_project else \
-            "Bei einer .iop ohne Projekt gelten die Werte nur bis zum Schließen."
+        where = tr("Gespeichert in poolmaker.toml neben dem Projekt.") if document.is_project else \
+            tr("Bei einer .iop ohne Projekt gelten die Werte nur bis zum Schließen.")
         layout.addWidget(QLabel(where))
         layout.addWidget(buttons)
         self.file.textChanged.connect(self.check_file)
@@ -514,7 +518,7 @@ class SettingsDialog(QDialog):
 
     def browse(self):
         folder = self.document.path.parent
-        path, _ = QFileDialog.getOpenFileName(self, "Terminaldatei wählen", str(folder), "Terminal (*.txt)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Terminaldatei wählen"), str(folder), tr("Terminal (*.txt)"))
         if path:
             try:
                 path = os.path.relpath(path, folder)
@@ -528,7 +532,7 @@ class SettingsDialog(QDialog):
         if name:
             try:
                 terminal = load_terminal(self.document.path.parent / name)
-                note = f"VT-Version {terminal.vt}, {terminal.colors} Farben. Die Tastenzahlen kommen aus der Datei."
+                note = tr("VT-Version {vt}, {colors} Farben. Die Tastenzahlen kommen aus der Datei.", vt=terminal.vt, colors=terminal.colors)
             except (OSError, UnicodeDecodeError, TerminalError) as err:
                 note = f"<span style='color:#c62828'>{html.escape(str(err))}</span>"
         vt = terminal.vt if terminal else self.document.vt
@@ -539,19 +543,19 @@ class SettingsDialog(QDialog):
         elif vt >= 4:
             self.virtual.setValue(64)
         self.virtual.setEnabled(not terminal and vt < 4)
-        self.virtual.setToolTip("Ab VT-Version 4 sind es immer 64" if vt >= 4 else "")
+        self.virtual.setToolTip(tr("Ab VT-Version 4 sind es immer 64") if vt >= 4 else "")
         self.real.setEnabled(not (terminal and terminal.physical))
         self.note.setText(note)
 
     def settings(self) -> Settings:
-        return Settings(self.real.value(), self.virtual.value(), self.place.currentText(), self.per_line.value(),
+        return Settings(self.real.value(), self.virtual.value(), self.place.currentData(), self.per_line.value(),
                         self.navigation.value(), self.file.text().strip())
 
     def accept(self):
         try:
             self.document.use_settings(self.settings(), save=True)
         except (OSError, UnicodeDecodeError, ValueError) as err:
-            self.parent().report("Einstellungen nicht gespeichert", str(err))
+            self.parent().report(tr("Einstellungen nicht gespeichert"), str(err))
             return
         super().accept()
 
@@ -561,11 +565,11 @@ class CopyDialog(QDialog):
 
     def __init__(self, parent, document: Document, plan: copying.Plan):
         super().__init__(parent)
-        self.setWindowTitle("Kopie einfügen")
+        self.setWindowTitle(tr("Kopie einfügen"))
         self.document, self.plan, self.choice = document, plan, {}
         self.text = QLabel(wordWrap=True)
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Eigene Kopie", "Objekt", "Typ"])
+        self.table.setHorizontalHeaderLabels([tr("Eigene Kopie"), tr("Objekt"), tr("Typ")])
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -574,7 +578,7 @@ class CopyDialog(QDialog):
         self.table.setColumnWidth(2, 150)
         self.table.itemChanged.connect(self._toggled)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Einfügen")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Einfügen"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -588,8 +592,8 @@ class CopyDialog(QDialog):
         order = {21: 0, 22: 0, 28: 1}  # Variablen und Makros zuerst, um sie geht es meistens
         rows = sorted((oid for oid in [*plan.new, *plan.shared] if oid not in plan.fixed),
                       key=lambda oid: (order.get(document.objects[oid].type, 2), document.objects[oid].type, oid))
-        self.text.setText(f"{len(plan.new)} Objekte entstehen neu. Ohne Haken benutzt die Kopie dasselbe Objekt wie das Original, "
-                          "bei Variablen zeigt sie dann immer denselben Wert.")
+        self.text.setText(tr("{count} Objekte entstehen neu. Ohne Haken benutzt die Kopie dasselbe Objekt wie das Original, bei Variablen "
+                             "zeigt sie dann immer denselben Wert.", count=len(plan.new)))
         with QSignalBlocker(self.table):
             self.table.setRowCount(len(rows))
             for line, oid in enumerate(rows):
@@ -614,21 +618,21 @@ class TransferDialog(CopyDialog):
     def __init__(self, parent, document: Document, origin: Document, plan: transfer.Plan):
         self.origin = origin
         super().__init__(parent, document, plan)
-        self.setWindowTitle(f"Aus {origin.path.parent.parent.name} einfügen")
+        self.setWindowTitle(tr("Aus {name} einfügen", name=origin.path.parent.parent.name))
         self.resize(720, 460)
 
     def _fill(self):
         origin, document, plan = self.origin, self.document, self.plan
         self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["Neu anlegen", "Objekt", "Typ", "In diesem Projekt"])
+        self.table.setHorizontalHeaderLabels([tr("Neu anlegen"), tr("Objekt"), tr("Typ"), tr("In diesem Projekt")])
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        lines = [f"{len(plan.new)} Objekte entstehen neu. Ohne Haken wird das genannte Objekt aus diesem Projekt benutzt."]
+        lines = [tr("{count} Objekte entstehen neu. Ohne Haken wird das genannte Objekt aus diesem Projekt benutzt.", count=len(plan.new))]
         if plan.missing:
-            lines.append("Rot: Ein Makro spricht dieses Objekt an, hier gibt es dafür nichts. Der Befehl kommt mit, sein Ziel "
-                         "steht dann auf \"fehlt noch\" und muss gewählt werden, sonst lässt sich der Pool nicht bauen.")
+            lines.append(tr("Rot: Ein Makro spricht dieses Objekt an, hier gibt es dafür nichts. Der Befehl kommt mit, sein Ziel steht dann "
+                            "auf \"fehlt noch\" und muss gewählt werden, sonst lässt sich der Pool nicht bauen."))
         if origin.sizes != document.sizes:
             (a, b), (c, d) = origin.sizes["mask"], document.sizes["mask"]
-            lines.append(f"Die Masken sind verschieden groß ({a}x{b}, hier {c}x{d}). Die Objekte behalten ihre Größe.")
+            lines.append(tr("Die Masken sind verschieden groß ({a}x{b}, hier {c}x{d}). Die Objekte behalten ihre Größe.", a=a, b=b, c=c, d=d))
         self.text.setText("\n".join([*lines, *plan.notes]))
         order = {21: 0, 22: 0, 28: 1}
         rows = sorted({*plan.options, *plan.missing}, key=lambda oid: (
@@ -641,9 +645,9 @@ class TransferDialog(CopyDialog):
                     box.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
                     box.setCheckState(Qt.CheckState.Checked if oid in plan.new else Qt.CheckState.Unchecked)
                 box.setData(ID, oid)
-                here = "neu" if oid in plan.new else document.name(plan.known[oid]) if oid in plan.known else "fehlt"
+                here = tr("neu") if oid in plan.new else document.name(plan.known[oid]) if oid in plan.known else tr("fehlt")
                 if oid in plan.new and twin is not None:
-                    here += f", vorhanden wäre {document.name(twin)}"
+                    here += tr(", vorhanden wäre {name}", name=document.name(twin))
                 texts = f"{origin.name(oid)}  ({oid})", origin.objects[oid].type_name, here
                 for column, item in enumerate((box, *map(QTableWidgetItem, texts))):
                     if oid in plan.missing:
@@ -663,20 +667,20 @@ class SeriesDialog(CopyDialog):
     def __init__(self, parent, document: Document, plan: copying.Plan, size, room=None):
         """size: Breite und Hoehe der Auswahl, None ohne Lage. room: Groesse des Elternobjekts."""
         super().__init__(parent, document, plan)
-        self.setWindowTitle("Reihe anlegen")
+        self.setWindowTitle(tr("Reihe anlegen"))
         self.size_of, self.room = size, room
         self.count, self.dx, self.dy = QSpinBox(minimum=1, maximum=200, value=1), QSpinBox(), QSpinBox()
         for box, start in ((self.dx, 0), (self.dy, size[1] if size else 0)):
             box.setRange(-5000, 5000)
             box.setValue(start)
-            box.setSuffix(" Pixel")
+            box.setSuffix(tr(" Pixel"))
             box.setEnabled(size is not None)
-        self.texts = QCheckBox("Zahlen in den Texten zählen mit")
+        self.texts = QCheckBox(tr("Zahlen in den Texten zählen mit"))
         self.texts.setChecked(copying.matching_texts(document, plan))
         self.preview = QLabel(wordWrap=True)
         form = QFormLayout()
-        for title, widget in (("Anzahl neuer Kopien", self.count), ("Abstand nach rechts", self.dx), ("Abstand nach unten", self.dy),
-                              ("", self.texts), ("Ergibt", self.preview)):
+        for title, widget in ((tr("Anzahl neuer Kopien"), self.count), (tr("Abstand nach rechts"), self.dx), (tr("Abstand nach unten"), self.dy),
+                              ("", self.texts), (tr("Ergibt"), self.preview)):
             form.addRow(title, widget)
         self.layout().insertLayout(0, form)
         for box in (self.count, self.dx, self.dy):
@@ -701,7 +705,7 @@ class SeriesDialog(CopyDialog):
             for index in range(1, self.count.value() + 1):
                 left, top = x + index * self.dx.value(), y + index * self.dy.value()
                 if left < 0 or top < 0 or left + self.size_of[0] > self.room[0] or top + self.size_of[1] > self.room[1]:
-                    lines.append(f"Achtung: Kopie {index} ragt aus dem Elternobjekt heraus")
+                    lines.append(tr("Achtung: Kopie {index} ragt aus dem Elternobjekt heraus", index=index))
                     break
         self.preview.setText("\n".join(lines))
 
@@ -709,28 +713,28 @@ class SeriesDialog(CopyDialog):
 class PictureDialog(QDialog):
     """Groesse und Farben eines Bildes, mit Vorschau wie auf dem Terminal."""
 
-    def __init__(self, parent, image, name: str, width: int, bits=8, title="Bild einfügen"):
+    def __init__(self, parent, image, name: str, width: int, bits=8, title=None):
         super().__init__(parent)
-        self.setWindowTitle(title)
+        self.setWindowTitle(title or tr("Bild einfügen"))
         self.image, self.name, self.picture = image, name, None
         self.shown = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.shown.setMinimumSize(400, 300)
         self.shown.setStyleSheet("background: #7a8a99")
         self.wide, self.colors, self.info = QSpinBox(minimum=1, maximum=2000), QComboBox(), QLabel(wordWrap=True)
-        self.wide.setSuffix(" Pixel")
+        self.wide.setSuffix(tr(" Pixel"))
         self.wide.setValue(width)
         self.wide.setKeyboardTracking(False)
         for text, value in (("256", 8), ("16", 4), ("2", 1)):
             self.colors.addItem(text, value)
         self.colors.setCurrentIndex(self.colors.findData(bits))
-        self.holes = QCheckBox("Durchsichtiger Hintergrund bleibt durchsichtig")
+        self.holes = QCheckBox(tr("Durchsichtiger Hintergrund bleibt durchsichtig"))
         self.holes.setVisible(pictures.has_holes(image))
         self.holes.setChecked(pictures.has_holes(image))
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         form = QFormLayout()
-        for label, widget in (("Breite", self.wide), ("Farben", self.colors), ("", self.holes), ("Ergibt", self.info)):
+        for label, widget in ((tr("Breite"), self.wide), (tr("Farben"), self.colors), ("", self.holes), (tr("Ergibt"), self.info)):
             form.addRow(label, widget)
         layout = QVBoxLayout(self)
         layout.addWidget(self.shown, 1)
@@ -750,9 +754,9 @@ class PictureDialog(QDialog):
         if pixmap.width() > 480 or pixmap.height() > 480:
             pixmap = pixmap.scaled(480, 480, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.shown.setPixmap(pixmap)
-        text = f"{picture.width} x {picture.height} Pixel, {picture.size / 1024:.1f} KB im Pool" + (", gepackt (RLE)" if picture.packed else "")
+        text = tr("{width} x {height} Pixel, {value:.1f} KB im Pool", width=picture.width, height=picture.height, value=picture.size / 1024) + (tr(", gepackt (RLE)") if picture.packed else "")
         if picture.width > self.image.width:
-            text += f". Das Original hat nur {self.image.width} Pixel Breite, das Terminal vergrößert es"
+            text += tr(". Das Original hat nur {width} Pixel Breite, das Terminal vergrößert es", width=self.image.width)
         self.info.setText(text)
 
 
@@ -771,12 +775,12 @@ class Window(QMainWindow):
     # --- Aufbau ---------------------------------------------------------
     def _build_center(self):
         self.canvas, self.preview = Canvas(movable=True), Preview()
-        self.masks, self.hidden = QComboBox(), QCheckBox("Versteckte Container zeigen")
+        self.masks, self.hidden = QComboBox(), QCheckBox(tr("Versteckte Container zeigen"))
         self.masks.setMinimumWidth(260)
         plus, minus, full = QPushButton("+"), QPushButton("-"), QPushButton("1:1")
         self.alone = QLabel()
         bar = QHBoxLayout()
-        for widget in (QLabel("Maske"), self.masks, minus, plus, full, self.hidden, self.alone):
+        for widget in (QLabel(tr("Maske")), self.masks, minus, plus, full, self.hidden, self.alone):
             bar.addWidget(widget)
         bar.addStretch()
         page = QWidget()
@@ -791,7 +795,7 @@ class Window(QMainWindow):
         self.proxy.setSortRole(ID)
         self.proxy.setFilterKeyColumn(-1)
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        self.model.setHorizontalHeaderLabels(["ID", "Name", "Typ", "Größe", "Verwendet von", "Meldungen"])
+        self.model.setHorizontalHeaderLabels(["ID", tr("Name"), tr("Typ"), tr("Größe"), tr("Verwendet von"), tr("Meldungen")])
         self.table.setModel(self.proxy)
         self.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         self.table.setColumnWidth(1, 320)
@@ -800,7 +804,7 @@ class Window(QMainWindow):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
-        self.search = QLineEdit(placeholderText="Suchen nach ID, Name oder Typ")
+        self.search = QLineEdit(placeholderText=tr("Suchen nach ID, Name oder Typ"))
         self.search.setClearButtonEnabled(True)
         listing = QWidget()
         layout = QVBoxLayout(listing)
@@ -808,9 +812,15 @@ class Window(QMainWindow):
         layout.addWidget(self.table)
 
         self.tabs = QTabWidget()
-        for widget, title in ((page, "Maske"), (self.preview, "Vorschau"), (listing, "Objektliste")):
+        for widget, title in ((page, tr("Maske")), (self.preview, tr("Vorschau")), (listing, tr("Objektliste"))):
             self.tabs.addTab(widget, title)
-        self.setCentralWidget(self.tabs)
+        if self.centralWidget() is None:  # fester Rahmen, damit beim Wechsel der Sprache die Aufteilung bleibt
+            self.setCentralWidget(QWidget())
+            QVBoxLayout(self.centralWidget()).setContentsMargins(0, 0, 0, 0)
+        layout = self.centralWidget().layout()
+        while layout.count():
+            layout.takeAt(0).widget().deleteLater()
+        layout.addWidget(self.tabs)
         self.masks.currentIndexChanged.connect(self._mask_chosen)
         self.hidden.toggled.connect(self.draw)
         plus.clicked.connect(lambda: self.canvas.zoom(1.25))
@@ -830,8 +840,8 @@ class Window(QMainWindow):
         self.tree.setHeaderHidden(True)
         self.details, self.uses, self.messages = (QTableWidget(0, 2) for _ in range(3))
         self.messages.setColumnCount(3)
-        for table, titles in ((self.details, ("Eigenschaft", "Wert")), (self.uses, ("Objekt", "Art")),
-                              (self.messages, ("Stufe", "Objekt", "Meldung"))):
+        for table, titles in ((self.details, (tr("Eigenschaft"), tr("Wert"))), (self.uses, (tr("Objekt"), tr("Art"))),
+                              (self.messages, (tr("Stufe"), tr("Objekt"), tr("Meldung")))):
             table.setHorizontalHeaderLabels(titles)
             table.horizontalHeader().setSectionResizeMode(len(titles) - 1, QHeaderView.ResizeMode.Stretch)
             table.setWordWrap(False)
@@ -857,73 +867,79 @@ class Window(QMainWindow):
         self.setCorner(Qt.Corner.BottomLeftCorner, left)
         self.setCorner(Qt.Corner.BottomRightCorner, right)
         docks = []
-        for title, widget, area in (("Objekte", self.tree, left), ("Eigenschaften", self.details, right),
-                                    ("Verwendet von", self.uses, right), ("Meldungen", self.messages, bottom)):
-            dock = QDockWidget(title, self)
-            dock.setObjectName(title)
-            dock.setWidget(widget)
-            self.addDockWidget(area, dock)
-            docks.append(dock)
+        for name, title, widget, area in (("objects", tr("Objekte"), self.tree, left), ("details", tr("Eigenschaften"), self.details, right),
+                                          ("uses", tr("Verwendet von"), self.uses, right), ("messages", tr("Meldungen"), self.messages, bottom)):
+            dock = self.findChild(QDockWidget, name)
+            docks.append(dock or QDockWidget(self))
+            if dock:  # Wechsel der Sprache: nur den Inhalt tauschen, dann bleibt die Aufteilung
+                dock.widget().deleteLater()
+            docks[-1].setWindowTitle(title)
+            docks[-1].setObjectName(name)
+            docks[-1].setWidget(widget)
+            if not dock:
+                self.addDockWidget(area, docks[-1])
         self.message_dock = docks[3]
+        if dock:
+            return
         self.resizeDocks([docks[0], docks[1]], [280, 330], Qt.Orientation.Horizontal)
         self.resizeDocks([docks[1], docks[2]], [480, 200], Qt.Orientation.Vertical)
         self.resizeDocks([docks[3]], [170], Qt.Orientation.Vertical)
 
     def _build_menu(self):
-        menu = self.menuBar().addMenu("&Datei")
-        for title, keys, action in (("Ö&ffnen ...", QKeySequence.StandardKey.Open, self.choose),
-                                    ("&Neu laden", QKeySequence.StandardKey.Refresh, self.reload),
-                                    ("&Speichern", QKeySequence.StandardKey.Save, self.save),
-                                    ("&Beenden", QKeySequence.StandardKey.Quit, self.close)):
+        menu = self.menuBar().addMenu(tr("&Datei"))
+        for title, keys, action in ((tr("Ö&ffnen ..."), QKeySequence.StandardKey.Open, self.choose),
+                                    (tr("&Neu laden"), QKeySequence.StandardKey.Refresh, self.reload),
+                                    (tr("&Speichern"), QKeySequence.StandardKey.Save, self.save),
+                                    (tr("&Beenden"), QKeySequence.StandardKey.Quit, self.close)):
             item = QAction(title, self)
             if keys is not None:
                 item.setShortcut(keys)
             item.triggered.connect(lambda _=False, call=action: call())
             menu.addAction(item)
-        menu = self.menuBar().addMenu("&Bearbeiten")
-        self.undo, self.redo = QAction("&Rückgängig", self), QAction("&Wiederholen", self)
+        menu = self.menuBar().addMenu(tr("&Bearbeiten"))
+        self.undo, self.redo = QAction(tr("&Rückgängig"), self), QAction(tr("&Wiederholen"), self)
         for item, keys, name in ((self.undo, QKeySequence.StandardKey.Undo, "undo"), (self.redo, QKeySequence.StandardKey.Redo, "redo")):
             item.setShortcut(keys)
             item.setEnabled(False)
             item.triggered.connect(lambda _=False, step=name: self.step(step))
             menu.addAction(item)
-        self.delete = QAction("&Löschen", self, enabled=False)
+        self.delete = QAction(tr("&Löschen"), self, enabled=False)
         self.delete.setShortcut(QKeySequence.StandardKey.Delete)
         self.delete.triggered.connect(lambda: self.remove())
-        self.cancel = QAction("Einfügen abbrechen", self, enabled=False)
+        self.cancel = QAction(tr("Einfügen abbrechen"), self, enabled=False)
         self.cancel.setShortcut(Qt.Key.Key_Escape)
         self.cancel.triggered.connect(lambda: self.start_insert(None))
-        self.copy = QAction("&Kopieren", self, enabled=False)
+        self.copy = QAction(tr("&Kopieren"), self, enabled=False)
         self.copy.setShortcut(QKeySequence.StandardKey.Copy)
         self.copy.triggered.connect(lambda: self.copy_chosen())
-        self.paste = QAction("&Einfügen", self, enabled=False)
+        self.paste = QAction(tr("&Einfügen"), self, enabled=False)
         self.paste.setShortcut(QKeySequence.StandardKey.Paste)
         self.paste.triggered.connect(lambda: self.paste_copied())
-        self.again = QAction("&Nochmal verwenden", self, enabled=False)
+        self.again = QAction(tr("&Nochmal verwenden"), self, enabled=False)
         self.again.setShortcut("Ctrl+Shift+V")
         self.again.triggered.connect(lambda: self.paste_copied(again=True))
-        self.row = QAction("&Reihe anlegen ...", self, enabled=False)
+        self.row = QAction(tr("&Reihe anlegen ..."), self, enabled=False)
         self.row.setShortcut("Ctrl+R")
         self.row.triggered.connect(lambda: self.make_series())
-        self.group_up = QAction("&Gruppieren", self, enabled=False)
+        self.group_up = QAction(tr("&Gruppieren"), self, enabled=False)
         self.group_up.setShortcut("Ctrl+G")
         self.group_up.triggered.connect(lambda: self.group_chosen())
-        self.split = QAction("Gruppierung &auflösen", self, enabled=False)
+        self.split = QAction(tr("Gruppierung &auflösen"), self, enabled=False)
         self.split.setShortcut("Ctrl+Shift+G")
         self.split.triggered.connect(lambda: self.ungroup_chosen())
         self.clip = None  # (Objekte mit Lage, Elternobjekt, Maske)
         self.origin = None  # das Projekt dazu, bleibt beim Oeffnen eines anderen erhalten
         menu.addSeparator()
         menu.addActions([self.copy, self.paste, self.again, self.row, self.group_up, self.split, self.delete, self.cancel])
-        self.other_picture = QAction("&Bild ersetzen ...", self, enabled=False)
+        self.other_picture = QAction(tr("&Bild ersetzen ..."), self, enabled=False)
         self.other_picture.triggered.connect(lambda: self.replace_picture())
         menu.insertAction(self.delete, self.other_picture)
         self.picture = None  # fertiges Bild, das auf den Klick wartet
         self.adding = None  # Vorlage, die auf einen Klick in die Maske wartet
-        self.insert_menu = self.menuBar().addMenu("&Einfügen")
+        self.insert_menu = self.menuBar().addMenu(tr("E&infügen"))
         self.insert_menu.setEnabled(False)
         for key, (title, *_) in masks.KINDS.items():
-            self.insert_menu.addAction(title).triggered.connect(lambda _=False, k=key: self.start_insert(k))
+            self.insert_menu.addAction(tr(title)).triggered.connect(lambda _=False, k=key: self.start_insert(k))
         self.insert_menu.addSeparator()
         for key, kind in KINDS.items():
             if key in ("CSoftKey", "CNumberVariable", "CMacro"):
@@ -932,17 +948,57 @@ class Window(QMainWindow):
             action.setData(key)
             action.triggered.connect(lambda _=False, k=key: self.start_insert(k))
         self.insert_menu.addSeparator()
-        self.insert_menu.addAction("Bild ...").triggered.connect(lambda: self.start_picture())
-        self.configure = QAction("&Einstellungen ...", self, enabled=False)
+        self.insert_menu.addAction(tr("Bild ...")).triggered.connect(lambda: self.start_picture())
+        self.configure = QAction(tr("&Einstellungen ..."), self, enabled=False)
         self.configure.triggered.connect(self.edit_settings)
-        self.unzoom = QAction("&Zoom aller Objekte auf 100 %", self, enabled=False)
+        self.unzoom = QAction(tr("&Zoom aller Objekte auf 100 %"), self, enabled=False)
         self.unzoom.triggered.connect(lambda: self.reset_zoom())
-        self.menuBar().addMenu("&Projekt").addActions([self.unzoom, self.configure])
+        self.menuBar().addMenu(tr("&Projekt")).addActions([self.unzoom, self.configure])
+        menu = self.menuBar().addMenu(tr("&Ansicht")).addMenu("&Sprache / Language")
+        self.languages = QActionGroup(self)
+        for code, title in language.LANGUAGES.items():
+            item = self.languages.addAction(title)
+            item.setCheckable(True)
+            item.setChecked(code == language.current())
+            # erst wenn das Menue zu ist, denn es wird dabei ersetzt
+            item.triggered.connect(lambda _=False, c=code: QTimer.singleShot(0, self, lambda: self.set_language(c)))
+            menu.addAction(item)
+
+    def set_language(self, code: str):
+        """Baut das Fenster in der anderen Sprache neu auf. Projekt, Aenderungen und Rueckgaengig bleiben."""
+        if code == language.current():
+            return
+        self._finish_input()
+        if self.document and self.adding:
+            self.start_insert(None)
+        kept = self.mask, self.selected, self.clip, self.origin, self.tabs.currentIndex(), self.canvas.transform()
+        search, hidden, page = self.search.text(), self.hidden.isChecked(), self.preview.page
+        opened = [path for path, item in self._open_branches().items() if item.isExpanded()]
+        language.use(code)
+        self.settings.setValue("language", code)
+        qt_texts(QApplication.instance())
+        for item in self.findChildren(QAction, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            item.deleteLater()
+        self.setMenuBar(QMenuBar())
+        self._build_center()
+        self._build_docks()
+        self._build_menu()
+        self.mask, self.selected, self.clip, self.origin, tab, transform = kept
+        self.hidden.setChecked(hidden)
+        self.search.setText(search)
+        if self.document:
+            self.document.translate()
+            self.preview.document, self.preview.mask, self.preview.page = self.document, self.mask, page
+            if self.mask is not None:
+                self.preview.softkeys = self.document.objects[self.mask]["soft_key_mask"]
+            self._fill_all(self.mask, self.selected, opened)
+        self.canvas.setTransform(transform)
+        self.tabs.setCurrentIndex(tab)
 
     # --- Oeffnen --------------------------------------------------------
     def choose(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Projekt öffnen", self.settings.value("folder", ""),
-                                              "Projekte und Pools (*.jvp *.iop)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Projekt öffnen"), self.settings.value("folder", ""),
+                                              tr("Projekte und Pools (*.jvp *.iop)"))
         if path and self.may_leave():
             self.open(Path(path))
 
@@ -960,7 +1016,7 @@ class Window(QMainWindow):
         self._finish_input()
         if not self.document or not self.document.dirty:
             return True
-        answer = self.ask(f"{self.document.path.name} hat Änderungen, die noch nicht gespeichert sind. Speichern?")
+        answer = self.ask(tr("{name} hat Änderungen, die noch nicht gespeichert sind. Speichern?", name=self.document.path.name))
         return answer == "discard" or answer == "save" and self.save()
 
     def closeEvent(self, event):
@@ -992,10 +1048,10 @@ class Window(QMainWindow):
         try:
             self.document.save()
         except (OSError, EditError) as err:
-            self.report("Nicht gespeichert", str(err))
+            self.report(tr("Nicht gespeichert"), str(err))
             return False
         self._state()
-        self.statusBar().showMessage("Gespeichert", 4000)
+        self.statusBar().showMessage(tr("Gespeichert"), 4000)
         return True
 
     # --- Aendern --------------------------------------------------------
@@ -1016,7 +1072,7 @@ class Window(QMainWindow):
 
     def pick_color(self, row) -> int | None:
         terminal = self.document.terminal
-        dialog = ColorDialog(self, f"{row.field.label} von {self.document.name(self.selected)}", self.document.renderer().colors,
+        dialog = ColorDialog(self, tr("{label} von {name}", label=row.field.label, name=self.document.name(self.selected)), self.document.renderer().colors,
                              int(row.value), row.field.colors, terminal.colors if terminal else None)
         return dialog.color if dialog.exec() else None
 
@@ -1027,9 +1083,10 @@ class Window(QMainWindow):
                 made = self.document.made
                 if made is not None:
                     self.select(made)  # gleich weiter zum ersten Befehl
-                    self.statusBar().showMessage(f"{self.document.name(made)} angelegt. Rechts unter \"Neuer Befehl\" auswählen, was es tun soll", 12000)
+                    self.statusBar().showMessage(tr("{name} angelegt. Rechts unter \"Neuer Befehl\" auswählen, was es tun soll",
+                                                    name=self.document.name(made)), 12000)
         except EditError as err:
-            self.report("Nicht geändert", str(err))
+            self.report(tr("Nicht geändert"), str(err))
 
     def move(self, areas, dx, dy, by_key):
         """In der Maske verschoben, mit der Maus oder den Pfeiltasten."""
@@ -1042,15 +1099,16 @@ class Window(QMainWindow):
         try:
             document.move(places, merge=by_key)
         except EditError as err:
-            self.report("Nicht verschoben", str(err))
+            self.report(tr("Nicht verschoben"), str(err))
             return
         self.changed()
-        text = f"{len(areas)} Objekte in {document.name(parent)} um {dx:+d}, {dy:+d} verschoben"
+        text = tr("{count} Objekte in {name} um {dx:+d}, {dy:+d} verschoben", count=len(areas), name=document.name(parent), dx=dx, dy=dy)
         if len(areas) == 1:
-            text = f"{document.name(children[areas[0].slot][0])} liegt jetzt in {document.name(parent)} an {places[0][2]}, {places[0][3]}"
+            text = tr("{name} liegt jetzt in {name2} an {value}, {value2}", name=document.name(children[areas[0].slot][0]),
+                      name2=document.name(parent), value=places[0][2], value2=places[0][3])
         count = len(document.masks_with(parent))
         if document.objects[parent].type not in (1, 2) and count > 1:
-            text += f". {document.name(parent)} kommt in {count} Masken vor, es gilt in allen"
+            text += tr(". {name} kommt in {count} Masken vor, es gilt in allen", name=document.name(parent), count=count)
         self.statusBar().showMessage(text, 8000)
 
     def start_insert(self, key):
@@ -1065,13 +1123,13 @@ class Window(QMainWindow):
             self.tabs.setCurrentIndex(0)
             if self.alone.text() and self.mask is not None:
                 self.show_mask(self.mask)
-            self.statusBar().showMessage(f"{self._kind(key).title}: In die Maske klicken, wo es hin soll. Esc bricht ab")
+            self.statusBar().showMessage(tr("{title}: In die Maske klicken, wo es hin soll. Esc bricht ab", title=self._kind(key).title))
         elif key is None:
             self._state()
         elif key == "CSoftKey":
             keys = self._key_mask()
             if keys is None:
-                self.report("Nicht eingefügt", "Die gezeigte Maske hat keine Soft Key Mask")
+                self.report(tr("Nicht eingefügt"), tr("Die gezeigte Maske hat keine Soft Key Mask"))
             else:
                 self._insert(key, keys)
         else:
@@ -1083,7 +1141,7 @@ class Window(QMainWindow):
 
     def ask_picture(self, title, width=None, bits=8):
         """Datei und Umrechnung abfragen: ein pictures.Picture oder None."""
-        path, _ = QFileDialog.getOpenFileName(self, title, self.settings.value("pictures", ""), pictures.FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, title, self.settings.value("pictures", ""), tr(pictures.FILTER))
         if not path:
             return None
         self.settings.setValue("pictures", str(Path(path).parent))
@@ -1091,13 +1149,13 @@ class Window(QMainWindow):
             image = pictures.read(Path(path))
             dialog = PictureDialog(self, image, Path(path).stem, width or min(image.width, self.document.sizes["mask"][0]), bits, title)
         except EditError as err:
-            self.report("Bild nicht gelesen", str(err))
+            self.report(tr("Bild nicht gelesen"), str(err))
             return None
         return dialog.picture if dialog.exec() else None
 
     def start_picture(self):
         self.start_insert(None)
-        picture = self.ask_picture("Bild einfügen")
+        picture = self.ask_picture(tr("Bild einfügen"))
         if picture:
             self.picture = picture
             self.start_insert("CImage")
@@ -1107,20 +1165,20 @@ class Window(QMainWindow):
         if not document or not document.is_project:
             return
         if oid not in document.objects or document.objects[oid].type != 20:
-            self.report("Nicht ersetzt", "Bitte zuerst ein Bild wählen")
+            self.report(tr("Nicht ersetzt"), tr("Bitte zuerst ein Bild wählen"))
             return
         self._finish_input()
         obj = document.objects[oid]
-        picture = self.ask_picture("Bild ersetzen", obj["width"], {0: 1, 1: 4, 2: 8}[obj["format"]])
+        picture = self.ask_picture(tr("Bild ersetzen"), obj["width"], {0: 1, 1: 4, 2: 8}[obj["format"]])
         if picture is None:
             return
         try:
             document.replace_picture(oid, picture)
         except EditError as err:
-            self.report("Nicht ersetzt", str(err))
+            self.report(tr("Nicht ersetzt"), str(err))
             return
         self.changed()
-        self.statusBar().showMessage(f"{document.name(oid)} hat ein neues Bild, an allen Stellen", 8000)
+        self.statusBar().showMessage(tr("{name} hat ein neues Bild, an allen Stellen", name=document.name(oid)), 8000)
 
     def _key_mask(self):
         """Wohin neue Softkeys kommen: in die gewaehlte Soft Key Mask, sonst in die der gezeigten Maske."""
@@ -1139,7 +1197,7 @@ class Window(QMainWindow):
                 edge = 4 if parent.type == 6 and not parent["options"] & 32 else 0
                 self._insert(self.adding, parent.id, int(x) - area.x - edge, int(y) - area.y - edge)
                 return
-        self.statusBar().showMessage(f"{kind.title} ist an dieser Stelle nicht erlaubt. Woanders klicken oder Esc", 8000)
+        self.statusBar().showMessage(tr("{title} ist an dieser Stelle nicht erlaubt. Woanders klicken oder Esc", title=kind.title), 8000)
 
     def _insert(self, key, parent, x=0, y=0):
         document = self.document
@@ -1147,20 +1205,21 @@ class Window(QMainWindow):
         try:
             oid = document.insert_picture(self.picture, parent, x, y) if key == "CImage" else document.insert(key, parent, x, y)
         except EditError as err:
-            self.report("Nicht eingefügt", str(err))
+            self.report(tr("Nicht eingefügt"), str(err))
             return
         self.selected = None
         self.canvas.select(None)
         self.changed()
         self.select(oid)
         if key == "CSoftKeyMask":
-            self.statusBar().showMessage(f"{document.name(oid)} angelegt. Zuordnen: Datenmaske wählen und rechts bei \"Soft Key Mask\" eintragen", 12000)
+            self.statusBar().showMessage(tr("{name} angelegt. Zuordnen: Datenmaske wählen und rechts bei \"Soft Key Mask\" eintragen",
+                                            name=document.name(oid)), 12000)
             return
-        text = f"{document.name(oid)} angelegt" + (f" in {document.name(parent)}" if parent is not None else ", noch nicht verwendet")
+        text = tr("{name} angelegt", name=document.name(oid)) + (tr(" in {name}", name=document.name(parent)) if parent is not None else tr(", noch nicht verwendet"))
         if key == "CPointer":
-            text += ". Sichtbar wird er, wenn rechts ein Ziel gewählt ist"
+            text += tr(". Sichtbar wird er, wenn rechts ein Ziel gewählt ist")
         if key == "CPolygon":
-            text += ". Die Form ändert sich rechts bei \"Punkte\""
+            text += tr(". Die Form ändert sich rechts bei \"Punkte\"")
         self.statusBar().showMessage(text, 8000)
 
     def _one_place(self):
@@ -1169,8 +1228,8 @@ class Window(QMainWindow):
         if len(places) == 1:
             return places[0]
         name = self.document.name(self.selected)
-        self.report("Nicht möglich", f"{name} liegt in keinem Objekt" if not places else
-                    f"{name} kommt {len(places)}-mal vor. Bitte die Stelle in der Maske anklicken.")
+        self.report(tr("Nicht möglich"), tr("{name} liegt in keinem Objekt", name=name) if not places else
+                    tr("{name} kommt {count}-mal vor. Bitte die Stelle in der Maske anklicken.", name=name, count=len(places)))
         return None
 
     def _restructure(self, title, parent, action):
@@ -1190,7 +1249,7 @@ class Window(QMainWindow):
         self.selected = None
         self.canvas.select(None)
         self.changed()
-        return "" if picture() == before else ". Achtung: Das Bild hat sich geändert, weil sich Objekte überlappen oder abgeschnitten waren"
+        return "" if picture() == before else tr(". Achtung: Das Bild hat sich geändert, weil sich Objekte überlappen oder abgeschnitten waren")
 
     def group_chosen(self):
         document = self.document
@@ -1201,12 +1260,12 @@ class Window(QMainWindow):
         if None in places:
             return
         parent, made = places[0][0], []
-        note = self._restructure("Nicht gruppiert", parent, lambda: made.append(document.group(places)))
+        note = self._restructure(tr("Nicht gruppiert"), parent, lambda: made.append(document.group(places)))
         if note is None:
             return
         self.canvas.active = next((a for a in self.canvas.areas if a.path[-1] == made[0]), None)
         self.select(made[0])
-        self.statusBar().showMessage(f"{document.name(made[0])} angelegt, darin {len(places)} Objekte{note}", 12000)
+        self.statusBar().showMessage(tr("{name} angelegt, darin {count} Objekte{note}", name=document.name(made[0]), count=len(places), note=note), 12000)
 
     def ungroup_chosen(self):
         document = self.document
@@ -1214,7 +1273,7 @@ class Window(QMainWindow):
             return
         self._finish_input()
         if self.canvas.group:
-            self.report("Nicht aufgelöst", "Bitte nur einen Container wählen")
+            self.report(tr("Nicht aufgelöst"), tr("Bitte nur einen Container wählen"))
             return
         place = self._one_place()
         if place is None:
@@ -1222,11 +1281,12 @@ class Window(QMainWindow):
         parent, slot = place
         box = document.objects[parent]["children"][slot][0]
         name, count = document.name(box), len(document.objects[box].values.get("children", ()))
-        note = self._restructure("Nicht aufgelöst", parent, lambda: document.ungroup(parent, slot))
+        note = self._restructure(tr("Nicht aufgelöst"), parent, lambda: document.ungroup(parent, slot))
         if note is None:
             return
         self._select_slots(parent, range(slot, slot + count))
-        self.statusBar().showMessage(f"{name} aufgelöst. Spricht das Steuergerät den Container {box} an, geht das jetzt ins Leere{note}", 12000)
+        self.statusBar().showMessage(tr("{name} aufgelöst. Spricht das Steuergerät den Container {box} an, geht das jetzt ins Leere{note}",
+                                        name=name, box=box, note=note), 12000)
 
     def _chosen_roots(self):
         """Die Auswahl zum Kopieren: Objekte mit Lage und ihr Elternobjekt."""
@@ -1261,13 +1321,13 @@ class Window(QMainWindow):
                 return
             made = document.series(answer.plan, parent, answer.count.value(), answer.dx.value(), answer.dy.value(), answer.texts.isChecked())
         except EditError as err:
-            self.report("Reihe nicht angelegt", str(err))
+            self.report(tr("Reihe nicht angelegt"), str(err))
             return
         self.selected = None
         self.canvas.select(None)
         self.changed()
         self._select_made([ids[oid] for ids in made for oid, *_ in roots], parent)
-        self.statusBar().showMessage(f"{len(made)} Kopien angelegt, zusammen {sum(map(len, made))} Objekte", 8000)
+        self.statusBar().showMessage(tr("{count} Kopien angelegt, zusammen {sum} Objekte", count=len(made), sum=sum(map(len, made))), 8000)
 
     def copy_chosen(self):
         """Merkt sich die Auswahl. Kopiert wird erst beim Einfuegen, nach dem Stand von dann."""
@@ -1279,14 +1339,14 @@ class Window(QMainWindow):
         try:
             copying.plan(document, roots)
         except EditError as err:
-            self.report("Nicht kopiert", str(err))
+            self.report(tr("Nicht kopiert"), str(err))
             return
         self.clip, self.origin = (roots, parent, self.mask), document
         self._state()
-        what = document.name(roots[0][0]) if len(roots) == 1 else f"{len(roots)} Objekte"
-        self.statusBar().showMessage(f"{what} gemerkt. Strg+V fügt eine Kopie ein"
-                                     + (", Strg+Umschalt+V verwendet dasselbe nochmal" if parent is not None else "")
-                                     + ". Geht auch in einem anderen Projekt", 8000)
+        what = document.name(roots[0][0]) if len(roots) == 1 else tr("{count} Objekte", count=len(roots))
+        self.statusBar().showMessage(tr("{what} gemerkt. Strg+V fügt eine Kopie ein", what=what)
+                                     + (tr(", Strg+Umschalt+V verwendet dasselbe nochmal") if parent is not None else "")
+                                     + tr(". Geht auch in einem anderen Projekt"), 8000)
 
     def _mouse(self):
         """Mausposition im Bild, None ausserhalb der Maskenansicht."""
@@ -1345,11 +1405,11 @@ class Window(QMainWindow):
             plan = transfer.plan(self.origin, document, roots) if foreign else copying.plan(document, roots)
             spot = self._target(roots, old_parent, old_mask) if old_parent is not None else None
             if old_parent is not None and spot is None:
-                self.report("Nicht eingefügt", "In dieser Maske ist das an keiner Stelle erlaubt")
+                self.report(tr("Nicht eingefügt"), tr("In dieser Maske ist das an keiner Stelle erlaubt"))
                 return
             if again:
                 if spot is None:
-                    self.report("Nicht eingefügt", "Dieses Objekt hat keine Lage, es kann nur kopiert werden")
+                    self.report(tr("Nicht eingefügt"), tr("Dieses Objekt hat keine Lage, es kann nur kopiert werden"))
                     return
                 document.reuse(roots, *spot)
                 made = [oid for oid, *_ in roots]
@@ -1366,19 +1426,20 @@ class Window(QMainWindow):
                 ids = document.paste(plan, *(spot or ()))
                 made = [ids[oid] for oid, *_ in roots]
         except EditError as err:
-            self.report("Nicht eingefügt", str(err))
+            self.report(tr("Nicht eingefügt"), str(err))
             return
         self.selected = None
         self.canvas.select(None)
         self.changed()
         self._select_made(made, spot[0] if spot else None)
-        what = document.name(made[0]) if len(made) == 1 else f"{len(made)} Objekte"
-        text = f"{what} nochmal verwendet, eine Änderung wirkt an allen Stellen" if again else f"{what} eingefügt"
+        what = document.name(made[0]) if len(made) == 1 else tr("{count} Objekte", count=len(made))
+        text = tr("{what} nochmal verwendet, eine Änderung wirkt an allen Stellen", what=what) if again else tr("{what} eingefügt", what=what)
         if not again and len(plan.new) > len(made):
-            text += f", mit Inhalt {len(plan.new)} Objekte"
+            text += tr(", mit Inhalt {count} Objekte", count=len(plan.new))
         if foreign and plan.missing:
-            text += f". In den Makros {'fehlt noch 1 Ziel' if len(plan.missing) == 1 else f'fehlen noch {len(plan.missing)} Ziele'}"
-        self.statusBar().showMessage(text + (f", in {document.name(spot[0])}" if spot else ""), 8000)
+            text += tr(". In den Makros fehlt noch 1 Ziel") if len(plan.missing) == 1 else tr(". In den Makros fehlen noch {count} Ziele",
+                                                                                          count=len(plan.missing))
+        self.statusBar().showMessage(text + (tr(", in {name}", name=document.name(spot[0])) if spot else ""), 8000)
 
     def _select_made(self, made, parent):
         """Waehlt das gerade Eingefuegte, damit es sich gleich verschieben laesst."""
@@ -1417,8 +1478,8 @@ class Window(QMainWindow):
         self._finish_input()
         places = self._chosen_places()
         if len(places) > 1 and not self.canvas.group:
-            self.report("Nicht gelöscht", f"{document.name(self.selected)} kommt {len(places)}-mal vor. "
-                                          "Bitte die Stelle in der Maske anklicken und dann löschen.")
+            self.report(tr("Nicht gelöscht"), tr("{name} kommt {count}-mal vor. Bitte die Stelle in der Maske anklicken und dann löschen.",
+                                             name=document.name(self.selected), count=len(places)))
             return
         names, parent = dict(document.names), places[0][0] if places else None
         targets = [document.sources[p].children[slot].target for p, slot in places] or [self.selected]
@@ -1426,21 +1487,23 @@ class Window(QMainWindow):
         try:
             dead = document.remove(places) if places else document.remove(oid=self.selected)
         except EditError as err:
-            self.report("Nicht gelöscht", str(err))
+            self.report(tr("Nicht gelöscht"), str(err))
             return
         self.selected = None
         self.canvas.select(None)
         self.changed()
         self.select(parent if parent is not None and document.objects[parent].type != 4 else self.mask)
         if parent is None and kind in (1, 2, 4):
-            self.statusBar().showMessage(f"{names[targets[0]]} mit Inhalt gelöscht, {len(dead)} Objekte. Ihre .jvi bleibt im Projektordner liegen", 12000)
+            self.statusBar().showMessage(tr("{names} mit Inhalt gelöscht, {count} Objekte. Ihre .jvi bleibt im Projektordner liegen",
+                                            names=names[targets[0]], count=len(dead)), 12000)
             return
-        text = f"{names[targets[0]]} gelöscht" if len(targets) == 1 else f"{len(targets)} Objekte gelöscht"
+        text = tr("{names} gelöscht", names=names[targets[0]]) if len(targets) == 1 else tr("{count} Objekte gelöscht", count=len(targets))
         inside, kept = [i for i in dead if i not in targets], sorted({i for i in targets if i not in dead})
         if inside:
-            text += f", mit Inhalt {len(dead)} Objekte"
+            text += tr(", mit Inhalt {count} Objekte", count=len(dead))
         if kept:
-            text = f"Hier entfernt. {names[kept[0]]} bleibt im Pool, verwendet von {document.name(document.users[kept[0]][0][0])}"
+            text = tr("Hier entfernt. {names} bleibt im Pool, verwendet von {name}", names=names[kept[0]],
+                      name=document.name(document.users[kept[0]][0][0]))
         self.statusBar().showMessage(text, 10000)
 
     def select_many(self, areas):
@@ -1453,7 +1516,7 @@ class Window(QMainWindow):
     def _show_many(self):
         document, areas = self.document, self.canvas.group
         parent = areas[0].parent
-        rows = [Row("Auswahl", f"{len(areas)} Objekte in {document.name(parent)}", target=parent)]
+        rows = [Row(tr("Auswahl"), tr("{count} Objekte in {name}", count=len(areas), name=document.name(parent)), target=parent)]
         for area in areas:
             child, x, y = document.objects[parent]["children"][area.slot]
             rows.append(Row(document.name(child), f"{x}, {y}", field=PLACE if document.is_project else None, value=f"{x}, {y}",
@@ -1502,43 +1565,47 @@ class Window(QMainWindow):
         self.paste.setEnabled(document.is_project and self.clip is not None)
         self.again.setEnabled(document.is_project and self.clip is not None and self.clip[1] is not None and not self._foreign())
         star = "*" if document.dirty else ""
-        self.setWindowTitle(f"{star}{document.path.parent.parent.name} / {document.path.name} - Pool Maker")
-        for item, steps, word in ((self.undo, document.undo_steps, "&Rückgängig"), (self.redo, document.redo_steps, "&Wiederholen")):
+        self.setWindowTitle(tr("{star}{name} / {name2} - Pool Maker", star=star, name=document.path.parent.parent.name, name2=document.path.name))
+        for item, steps, word in ((self.undo, document.undo_steps, tr("&Rückgängig")), (self.redo, document.redo_steps, tr("&Wiederholen"))):
             item.setEnabled(bool(steps))
             item.setText(f"{word}: {steps[-1][0]}" if steps else word)
-        text = "nur Ansicht, geändert werden können nur Projekte" if not document.is_project else \
-            "Änderungen noch nicht gespeichert" if document.dirty else "keine offenen Änderungen"
-        self.statusBar().showMessage(f"{len(document.pool)} Objekte, {text}")
+        text = tr("nur Ansicht, geändert werden können nur Projekte") if not document.is_project else \
+            tr("Änderungen noch nicht gespeichert") if document.dirty else tr("keine offenen Änderungen")
+        self.statusBar().showMessage(tr("{count} Objekte, {text}", count=len(document.pool), text=text))
 
     def open(self, path: Path) -> bool:
         try:
             document = Document(path)
         except DocumentError as err:
-            self.report("Öffnen nicht möglich", str(err))
+            self.report(tr("Öffnen nicht möglich"), str(err))
             return False
         same = self.document is not None and self.document.path == path
         old = (self.mask, self.selected) if same else (None, None)
-        self.document, self.selected = document, None
+        self.document = document
         self.settings.setValue("folder", str(path.parent))
-        self.configure.setEnabled(True)
         if self.adding:
             self.start_insert(None)
         if not same:
             self.tree.clear()  # sonst blieben Zweige des alten Projekts offen
-        self._fill_tree()
+        self.preview.document, self.preview.softkeys = document, None
+        self._fill_all(*old)
+        return True
+
+    def _fill_all(self, mask, selected, opened=()):
+        """Alles neu zeigen. opened: aufgeklappte Zweige eines Baums, den es nicht mehr gibt."""
+        document, self.mask, self.selected = self.document, mask, None
+        self.configure.setEnabled(True)
+        self._fill_tree(opened)
         self._fill_messages()
         self._fill_table()
-        self.mask = old[0]
-        self.preview.document, self.preview.softkeys = document, None
         self._fill_masks()
         self.draw()
-        first = old[1] if old[1] in document.objects else self.mask
+        first = selected if selected in document.objects else self.mask
         if first is None and document.pool:
             first = document.pool[0].id
         if first is not None:
             self.select(first)
         self._state()
-        return True
 
     def _fill_masks(self):
         """Liste der Masken. Gibt es die gezeigte nicht mehr, kommt die Startmaske."""
@@ -1563,14 +1630,14 @@ class Window(QMainWindow):
         try:
             touched = document.reset_zoom()
         except EditError as err:
-            self.report("Zoom nicht geändert", str(err))
+            self.report(tr("Zoom nicht geändert"), str(err))
             return
         if not touched:
-            self.statusBar().showMessage("Alle Objekte stehen schon auf 100 %", 8000)
+            self.statusBar().showMessage(tr("Alle Objekte stehen schon auf 100 %"), 8000)
             return
         self.changed()
         names = ", ".join(document.name(oid) for oid in touched[:4]) + (" ..." if len(touched) > 4 else "")
-        self.statusBar().showMessage(f"{len(touched)} Objekte auf 100 % gesetzt: {names}. Das Bild bleibt gleich", 12000)
+        self.statusBar().showMessage(tr("{count} Objekte auf 100 % gesetzt: {names}. Das Bild bleibt gleich", count=len(touched), names=names), 12000)
 
     def edit_settings(self):
         if SettingsDialog(self, self.document).exec():
@@ -1612,12 +1679,12 @@ class Window(QMainWindow):
         return [(obj.id, document.name(obj.id), document.children(obj.id)) for obj in document.pool]
 
     def _open_branches(self):
-        """Aufgeklappte Zweige als Pfade aus IDs, bei Gruppen aus dem Titel ohne Anzahl."""
+        """Zweige als Pfade aus IDs, bei Gruppen aus ihrem Schluessel."""
         found = {}
 
         def walk(item, path):
             oid = item.data(0, ID)
-            path = (*path, oid if oid is not None else item.text(0).split("  (")[0])
+            path = (*path, oid if oid is not None else item.data(0, ROW))
             found.setdefault(path, item)
             for i in range(item.childCount()):
                 walk(item.child(i), path)
@@ -1626,9 +1693,9 @@ class Window(QMainWindow):
             walk(self.tree.topLevelItem(i), ())
         return found
 
-    def _fill_tree(self):
+    def _fill_tree(self, opened=()):
         document = self.document
-        opened = [path for path, item in self._open_branches().items() if item.isExpanded()]
+        opened = opened or [path for path, item in self._open_branches().items() if item.isExpanded()]
         self.tree_shows = self._tree_state()
         with QSignalBlocker(self.tree):
             self.tree.clear()
@@ -1640,19 +1707,22 @@ class Window(QMainWindow):
                     for child in document.children(oid):
                         add(item, child, (*path, oid))
 
-            view = QTreeWidgetItem(["Aufbau"])
+            view = QTreeWidgetItem([tr("Aufbau")])
+            view.setData(0, ROW, "view")
             self.tree.addTopLevelItem(view)
             for kinds in ((0,), (1, 2), (29, 30, 31, 32, 33), (34, 35)):
                 for obj in document.pool:
                     if obj.type in kinds:
                         add(view, obj.id, ())
             view.setExpanded(True)
-            every = QTreeWidgetItem(["Alle Objekte nach Typ"])
+            every = QTreeWidgetItem([tr("Alle Objekte nach Typ")])
+            every.setData(0, ROW, "types")
             self.tree.addTopLevelItem(every)
             for kind, (name, _) in TYPES.items():
                 found = [obj.id for obj in document.pool if obj.type == kind]
                 if found:
-                    group = QTreeWidgetItem([f"{name}  ({len(found)} Stück)"])
+                    group = QTreeWidgetItem([tr("{name}  ({count} Stück)", name=name, count=len(found))])
+                    group.setData(0, ROW, name)
                     every.addChild(group)
                     for oid in found:
                         group.addChild(self._item(oid))
@@ -1668,7 +1738,7 @@ class Window(QMainWindow):
             table.setRowCount(len(findings))
             for row, item in enumerate(findings):
                 name = self.document.name(item.object_id) if item.object_id is not None else ""
-                for column, text in enumerate((item.level, name, item.text)):
+                for column, text in enumerate((item.title, name, item.text)):
                     cell = QTableWidgetItem(text)
                     cell.setData(ID, item.object_id)
                     cell.setToolTip(text)
@@ -1679,8 +1749,9 @@ class Window(QMainWindow):
         table.setColumnWidth(0, 80)
         table.setColumnWidth(1, 220)
         count = [sum(f.level == level for f in findings) for level in LEVEL_COLORS]
-        where = f"Terminal {Path(self.document.settings.terminal).stem}" if self.document.terminal else f"VT-Version {self.document.vt}"
-        self.message_dock.setWindowTitle(f"Meldungen: {count[0]} Fehler, {count[1]} Warnungen, {count[2]} Hinweise ({where})")
+        where = tr("Terminal {stem}", stem=Path(self.document.settings.terminal).stem) if self.document.terminal else tr("VT-Version {vt}", vt=self.document.vt)
+        self.message_dock.setWindowTitle(tr("Meldungen: {count} Fehler, {count2} Warnungen, {count3} Hinweise ({where})", count=count[0],
+                                            count2=count[1], count3=count[2], where=where))
 
     def _fill_table(self):
         document, renderer = self.document, self.document.renderer()
@@ -1776,18 +1847,18 @@ class Window(QMainWindow):
         for canvas in (self.canvas, self.preview.canvas):
             canvas.select(oid)
         self._show_rows(document.rows(oid))
-        self._rows(self.uses, [(document.name(user), word, user, None) for user, word in document.users.get(oid, ())])
+        self._rows(self.uses, [(document.name(user), shown(word), user, None) for user, word in document.users.get(oid, ())])
         self._follow(oid)
 
     def _show_rows(self, rows):
         colors = self.document.renderer().colors
         self._rows(self.details, [(row.name, row.text, row.target, swatch(colors[row.color]) if row.color is not None else None)
                                   for row in rows])
-        hints = {"bool": "Klick schaltet um", "color": "Klick öffnet die Farbtafel", "text": "Klick zum Ändern, \\n ist ein Zeilenumbruch",
-                 "angle": "0 ist rechts, 90 oben, 180 links, 270 unten. Klick zum Ändern, in Schritten von 2 Grad",
-                 "points": "Klick zum Ändern als (x,y)(x,y)(x,y), gemessen ab der linken oberen Ecke des Polygons",
-                 "ref": "Klick zeigt die Auswahl, Doppelklick auf den Namen links springt zum Objekt",
-                 "place": "Klick zum Ändern als x, y. In der Maske geht es auch mit der Maus oder den Pfeiltasten"}
+        hints = {"bool": tr("Klick schaltet um"), "color": tr("Klick öffnet die Farbtafel"), "text": tr("Klick zum Ändern, \\n ist ein Zeilenumbruch"),
+                 "angle": tr("0 ist rechts, 90 oben, 180 links, 270 unten. Klick zum Ändern, in Schritten von 2 Grad"),
+                 "points": tr("Klick zum Ändern als (x,y)(x,y)(x,y), gemessen ab der linken oberen Ecke des Polygons"),
+                 "ref": tr("Klick zeigt die Auswahl, Doppelklick auf den Namen links springt zum Objekt"),
+                 "place": tr("Klick zum Ändern als x, y. In der Maske geht es auch mit der Maus oder den Pfeiltasten")}
         for line, row in enumerate(rows):
             cell = self.details.item(line, 1)
             cell.setData(ROW, row)
@@ -1795,13 +1866,13 @@ class Window(QMainWindow):
                 if row.field.kind == "bool":
                     cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)  # der Klick geht an _edit
                     cell.setCheckState(Qt.CheckState.Checked if row.value else Qt.CheckState.Unchecked)
-                hint = "Klick zum Ändern" if row.field.part and row.field.kind == "text" else hints.get(row.field.kind, "Klick zum Ändern")
+                hint = tr("Klick zum Ändern") if row.field.part and row.field.kind == "text" else hints.get(row.field.kind, tr("Klick zum Ändern"))
                 cell.setToolTip(f"{row.text}\n{hint}".strip())
                 self.details.item(line, 0).setToolTip(row.name)
             else:
                 cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 cell.setBackground(QColor("#f3f3f3"))
-                cell.setToolTip(f"{row.text}\nDoppelklick springt zum Objekt" if row.target is not None else row.text)
+                cell.setToolTip(tr("{text}\nDoppelklick springt zum Objekt", text=row.text) if row.target is not None else row.text)
         # resizeColumnToContents laesst eingerueckte Namen zu schmal
         widest = max((self.details.fontMetrics().horizontalAdvance(row.name) for row in rows), default=0)
         self.details.setColumnWidth(0, min(max(widest + 24, 90), 220))
@@ -1812,7 +1883,7 @@ class Window(QMainWindow):
         width, height = renderer.size(self.document.objects[oid])
         if width and height:
             self.canvas.show_image(renderer.draw(oid), renderer.areas)
-            self.alone.setText("Einzeln gezeigt, kommt in keiner Maske vor")
+            self.alone.setText(tr("Einzeln gezeigt, kommt in keiner Maske vor"))
 
     def _follow(self, oid):
         """Baum und Liste zur Auswahl mitfuehren, ohne neue Auswahl auszuloesen."""
@@ -1849,17 +1920,22 @@ class Window(QMainWindow):
         return min(found)[2] if found else None
 
 
-def german(app):
-    """Knoepfe wie Speichern und Abbrechen auf Deutsch."""
+def qt_texts(app):
+    """Knoepfe wie Speichern und Abbrechen in der eingestellten Sprache. Englisch ist in Qt eingebaut."""
+    for old in app.findChildren(QTranslator):
+        app.removeTranslator(old)
+        old.deleteLater()
     translator = QTranslator(app)
-    if translator.load("qtbase_de", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+    if language.current() == "de" and translator.load("qtbase_de", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
         app.installTranslator(translator)
 
 
 def main() -> int:
     app = QApplication(sys.argv)
     app.setDesktopFileName("poolmaker")  # Zuordnung zum Menueeintrag unter Linux
-    german(app)
+    chosen = QSettings("Pool Maker", "Pool Maker").value("language", "")
+    language.use(chosen if chosen in language.LANGUAGES else language.system())
+    qt_texts(app)
     window = Window()
     window.show()
     if len(sys.argv) > 1:

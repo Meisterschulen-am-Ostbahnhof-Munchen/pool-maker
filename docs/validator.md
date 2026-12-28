@@ -1,12 +1,15 @@
 # Validator
 
-    python -m poolmaker.validate Pool.iop [--vt 4 | --terminal Terminal.txt]
+[English](validator.en.md)
+
+    python -m poolmaker.validate Pool.iop [--vt 4 | --terminal Terminal.txt] [--lang en]
 
 Prüft jede `.iop`, auch ohne Projekt. Liegt die `.iop.h` daneben, stehen die
 Objektnamen in den Meldungen. Der Generator prüft seine Ausgabe nach jedem Build
 mit der VT-Version des Projekts selbst.
 
-Rückgabe: 0 = keine Fehler, 1 = Fehler, 2 = nicht lesbar.
+Rückgabe: 0 = keine Fehler, 1 = Fehler, 2 = nicht lesbar. `--lang de` oder `--lang en` legt die
+Sprache der Meldungen fest, sonst gilt die von Windows.
 
 ## Stufen
 

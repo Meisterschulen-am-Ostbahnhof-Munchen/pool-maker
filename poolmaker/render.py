@@ -15,6 +15,7 @@ from io import BytesIO
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from .iop import VTObject
+from .language import tr
 from .palette import PALETTE
 from .terminal import FONTS
 

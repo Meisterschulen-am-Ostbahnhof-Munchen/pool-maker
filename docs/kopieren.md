@@ -1,5 +1,7 @@
 # Kopieren
 
+[English](kopieren.en.md)
+
 Umgesetzt in `poolmaker/copying.py`.
 
 ## Worum es geht

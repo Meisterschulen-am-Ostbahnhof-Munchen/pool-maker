@@ -9,7 +9,7 @@ Pool Maker erzeugt, prüft und bearbeitet ISOBUS VT Object Pools (ISO 11783-6) a
 
 ## Befehle
 
-Einrichten: `python -m venv .venv`, dann `.venv\Scripts\pip install -r requirements.txt`. Oberfläche: `PoolMaker.bat [Projekt.jvp]`, unter Linux `PoolMaker.sh [Projekt.jvp]` (richtet `.venv` selbst ein), oder `python -m poolmaker.gui`.
+Einrichten: `PoolMaker.bat` und unter Linux `PoolMaker.sh` machen es beim ersten Start selbst, von Hand `python -m venv .venv`, dann `.venv\Scripts\pip install -r requirements.txt`. Oberfläche: `PoolMaker.bat [Projekt.jvp]`, `PoolMaker.sh [Projekt.jvp]` oder `python -m poolmaker.gui`.
 
 ```
 .venv/Scripts/python -m poolmaker <Projekt.jvp> -o <Ausgabe.iop>       # bauen, bei Fehlern wird nichts geschrieben
@@ -20,6 +20,7 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 
 ```
 .venv/Scripts/python tests/check_validator.py
+.venv/Scripts/python tests/check_language.py [--fehlend]             # Übersetzung vollständig, Umschalten im Fenster
 .venv/Scripts/python tests/check_edit.py --nur one_project refused   # einzelne Prüfungen, sonst alle
 .venv/Scripts/python tests/check_gui.py [--bilder out/gui]           # Fenster unsichtbar bedienen
 ```
@@ -38,6 +39,8 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 - `fields.py` legt fest, welche Eigenschaft änderbar ist und wie sie im Projekt steht, `edit.py` ersetzt einzelne Werte, `structure.py` fügt XML-Elemente ein oder entfernt sie. Beide arbeiten auf Bytes: Alles nicht Betroffene muss Byte für Byte gleich bleiben, deshalb nie das XML neu schreiben.
 - `objects.py` (Anlegen aus den Vorgaben in `templates.py`, Löschen, Verweise), `masks.py`, `macros.py`, `pictures.py`, `grouping.py`, `copying.py` (im selben Projekt), `transfer.py` (in ein anderes), `zoom.py`.
 
+**Sprachen:** Im Code steht der deutsche Text, `tr("{count} Objekte", count=3)` sucht ihn in `english.py`. Feste Tabellen bleiben deutsch und werden erst beim Anzeigen übersetzt (`label`/`title` sind Properties). Arten von Verweisen (`document.links`) sind `Word`, das Programm vergleicht ihren deutschen Text, angezeigt wird `shown(word)`. Ausgaben und `poolmaker.toml` hängen nie von der Sprache ab. Jeder neue sichtbare Text braucht einen Eintrag in `english.py`, `tests/check_language.py` meldet fehlende. Ohne `language.use` gilt Deutsch, darauf verlassen sich die Tests.
+
 `render.py` zeichnet mit Pillow, `gui.py` enthält nur das Fenster und ruft `Document`.
 
 ## Eigenheiten des Projektformats
@@ -53,4 +56,4 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 - Der Build bricht bei Fehlern ab, kein "Trotzdem schreiben".
 - Die Zahl der Softkeys ist nie fest. Reale und virtuelle Softkeys werden nur in den Projekteinstellungen gewählt.
 - Alle Makros eines Ereignisses werden ausgegeben.
-- Die Bedienung beschreiben `docs/oberflaeche.md` und `docs/kopieren.md`. Vor Änderungen an der Oberfläche dort nachsehen und sie danach nachführen.
+- Die Bedienung beschreiben `docs/oberflaeche.md` und `docs/kopieren.md`. Vor Änderungen an der Oberfläche dort nachsehen und sie danach nachführen, auch die englischen Fassungen (`*.en.md`). `README.md` ist englisch, `README.de.md` deutsch.

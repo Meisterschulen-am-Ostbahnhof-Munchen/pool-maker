@@ -10,8 +10,9 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import attributes, structure
-from .fields import DIRECTIONS, FIELDS, EditError, Field, parse_points, points_text
+from .fields import DIRECTIONS, FIELDS, EditError, Field, pairs, parse_points, points_text
 from .generator import FONT_SIZES
+from .language import tr
 from .palette import PALETTE, color_index
 from .relations import CHILDREN, COMMANDS, EVENTS, TRIGGERS
 
@@ -36,14 +37,14 @@ REMOVE, UP, DOWN, ADD = "Befehl entfernen", "eins nach oben", "eins nach unten",
 
 
 def event_title(event: int) -> str:
-    return EVENT_NAMES[event][1] if event in EVENT_NAMES else f"Ereignis {event}"
+    return tr(EVENT_NAMES[event][1]) if event in EVENT_NAMES else tr("Ereignis {event}", event=event)
 
 
 @dataclass(frozen=True)
 class Param:
     name: str     # im Projekt
     type: int     # Art der Eingabe im Projekt
-    label: str
+    title: str    # deutsch, angezeigt wird label
     kind: str = "int"  # int, bool, color, choice, text, points, float, ref, hidden
     limits: tuple = (0, 65535)
     choices: tuple = ()
@@ -51,11 +52,19 @@ class Param:
     empty: bool = False   # bei ref: darf fehlen
     default: str = "0"
 
+    @property
+    def label(self) -> str:
+        return tr(self.title)
+
 
 @dataclass(frozen=True)
 class Command:
-    title: str
+    name: str  # deutsch, angezeigt wird title
     params: tuple[Param, ...]
+
+    @property
+    def title(self) -> str:
+        return tr(self.name)
 
 
 def _triggered(command: int, more=(), less=()) -> tuple:
@@ -226,15 +235,15 @@ def _attribute(document, params: dict) -> tuple[int, str] | None:
 
 def _attribute_choices(document, params: dict) -> tuple:
     from .document import FIELDS as labels
-    names = {(16, "kind"): "Art", (33, "target"): "Ziel", (43, "target"): "Objekt-ID im anderen Pool", "options": "Optionen (Bits)",
-             "name_0": "NAME, untere Hälfte", "name_1": "NAME, obere Hälfte", "interval": "Bildwechsel in ms", "first": "Erstes Bild",
-             "last": "Letztes Bild", "style": "Stil (Bits)", "justification": "Ausrichtung (Bits)", "start": "Startwinkel in Grad",
-             "suppression": "Seiten ohne Linie (Bits)", "end": "Endwinkel in Grad"}
+    names = {(16, "kind"): tr("Art"), (33, "target"): tr("Ziel"), (43, "target"): tr("Objekt-ID im anderen Pool"), "options": tr("Optionen (Bits)"),
+             "name_0": tr("NAME, untere Hälfte"), "name_1": tr("NAME, obere Hälfte"), "interval": tr("Bildwechsel in ms"), "first": tr("Erstes Bild"),
+             "last": tr("Letztes Bild"), "style": tr("Stil (Bits)"), "justification": tr("Ausrichtung (Bits)"), "start": tr("Startwinkel in Grad"),
+             "suppression": tr("Seiten ohne Linie (Bits)"), "end": tr("Endwinkel in Grad")}
     obj = document.objects.get(_id(params["Object ID"]))
     result = []
     for number, key in attributes.writable(obj.type, document.vt) if obj else ():
-        text = names.get((obj.type, key)) or ("Vorgabebild" if obj.type == 44 and key == "default" else names.get(key))
-        result.append((str(number), text or labels.get(key, key)))
+        text = names.get((obj.type, key)) or (tr("Vorgabebild") if obj.type == 44 and key == "default" else names.get(key))
+        result.append((str(number), text or tr(labels.get(key, key))))
     return tuple(result)
 
 
@@ -250,8 +259,8 @@ def _attribute_value(document, params: dict) -> tuple[str, tuple, tuple, object]
         types, empty = ref
         own = _id(params["Object ID"])
         targets = [i for i, obj in document.objects.items() if i != own and (types is None or obj.type in types)]
-        choices = (((str(attributes.NULL), NONE),) if empty else ()) + _named(document, targets)
-        return "ref", choices, limits, dict(choices).get(str(value)) or (document.name(value) if value in document.objects else "fehlt noch")
+        choices = (((str(attributes.NULL), tr(NONE)),) if empty else ()) + _named(document, targets)
+        return "ref", choices, limits, dict(choices).get(str(value)) or (document.name(value) if value in document.objects else tr("fehlt noch"))
     if attributes.is_color(kind, key):
         return "color", (), limits, str(value)
     if key == "enabled":
@@ -264,7 +273,7 @@ def _attribute_value(document, params: dict) -> tuple[str, tuple, tuple, object]
     else:
         same = [field for field in FIELDS.get(document.sources[_id(params["Object ID"])].cls, ()) if field.key == key]
         if len(same) == 1 and same[0].kind == "choice":
-            choices = same[0].choices
+            choices = pairs(same[0])
     if choices:
         return "choice", choices, limits, dict(choices).get(str(value), str(value))
     return ("float", (), limits, f"{value:g}") if isinstance(value, float) else ("int", (), limits, str(value))
@@ -277,21 +286,24 @@ def _attribute_raw(document, params: dict, field: Field, value) -> str:
     elif field.kind in ("ref", "choice"):
         number = next((int(raw) for raw, text in field.choices if text == value), None)
         if number is None:
-            raise EditError(f"{field.label}: \"{value}\" gibt es nicht")
+            raise EditError(tr("{label}: \"{value}\" gibt es nicht", label=field.label, value=value))
     else:
         try:
             number = float(str(value).replace(",", ".")) if field.kind == "float" else int(value)
         except ValueError:
-            raise EditError(f"{field.label}: \"{value}\" ist keine {'' if field.kind == 'float' else 'ganze '}Zahl") from None
+            raise EditError(tr("{label}: \"{value}\" ist keine Zahl", label=field.label, value=value) if field.kind == "float" else tr("{label}: \"{value}\" ist keine "
+                                                                                                          "ganze Zahl", label=field.label,
+                                                                                                          value=value)) from None
         low, high = field.limits
         if field.kind == "angle":
             if number % 2:
-                raise EditError(f"{field.label}: Es gehen nur gerade Zahlen, der Pool kennt Winkel in Schritten von 2 Grad")
+                raise EditError(tr("{label}: Es gehen nur gerade Zahlen, der Pool kennt Winkel in Schritten von 2 Grad", label=field.label))
             number //= 2
         if not low <= number <= high:  # auch nan
             step = 2 if field.kind == "angle" else 1
-            raise EditError(f"{field.label}: {value}, erlaubt ist {step * low:g} bis {step * high:g}" if field.kind != "int"
-                            else f"{field.label}: {value}, erlaubt ist {low} bis {high}")
+            raise EditError(tr("{label}: {value}, erlaubt ist {value2:g} bis {value3:g}", label=field.label, value=value, value2=step * low,
+                               value3=step * high) if field.kind != "int"
+                            else tr("{label}: {value}, erlaubt ist {low} bis {high}", label=field.label, value=value, low=low, high=high))
     about = _attribute(document, params)
     return str(attributes.encode(*about, number) if about else number)
 
@@ -318,46 +330,47 @@ def command_rows(document, oid: int) -> list[tuple]:
     count = len(src.commands)
     for index, (number, sub, params) in enumerate(src.commands):
         command = COMMAND_TABLE.get(_key(number, sub))
-        title = command.title if command else f"Befehl {number}"
-        moves = [text for text, possible in ((REMOVE, True), (UP, index > 0), (DOWN, index < count - 1)) if possible]
-        field = Field("data", f"Befehl {index + 1}", "", "ref", choices=(*((m, m) for m in moves), *titles), part=("command", index))
+        title = command.title if command else tr("Befehl {number}", number=number)
+        moves = [tr(text) for text, possible in ((REMOVE, True), (UP, index > 0), (DOWN, index < count - 1)) if possible]
+        field = Field("data", tr("Befehl {value}", value=index + 1), "", "ref", choices=(*((m, m) for m in moves), *titles), part=("command", index))
         rows.append((field, field.label, title, title, None, None))
         for param in command.params if command else ():
             if param.kind != "hidden":
                 rows.append(_param_row(document, oid, index, param, params))
-    field = Field("data", "Neuer Befehl", "", "ref", choices=titles, part=("command", count))
-    return [*rows, (field, field.label, ADD, ADD, None, None)]
+    field = Field("data", tr("Neuer Befehl"), "", "ref", choices=titles, part=("command", count))
+    return [*rows, (field, field.label, tr(ADD), tr(ADD), None, None)]
 
 
 def _param_row(document, oid: int, index: int, param: Param, params: dict) -> tuple:
     raw, target, color, choices = params.get(param.name, param.default), None, None, param.choices
     if param.kind == "ref":
         number = _id(raw)
-        choices = ((("-1", NONE),) if param.empty else ()) + _named(document, _targets(document, param, params, oid))
+        choices = ((("-1", tr(NONE)),) if param.empty else ()) + _named(document, _targets(document, param, params, oid))
         target = number if number in document.objects else None
-        value = dict(choices).get(str(number)) or (document.name(number) if number >= 0 else NONE if param.empty else "fehlt noch")
+        value = dict(choices).get(str(number)) or (document.name(number) if number >= 0 else tr(NONE) if param.empty else tr("fehlt noch"))
         text = value
     elif param.kind == "color":
         color = color_index(int(raw))
         value = text = str(color)
     elif param.kind == "bool":
         value = int(raw or 0) != 0
-        text = "ja" if value else "nein"
+        text = tr("ja") if value else tr("nein")
     elif param.kind == "choice":
+        choices = tuple((key, tr(title)) for key, title in choices)
         value = text = dict(choices).get(raw, raw)
     else:
         value = text = raw
     limits = _value_range(document, params) if param.name == "New Value" and param.type == 18 else param.limits
     if param.kind == "attribute":
         choices = _attribute_choices(document, params)
-        value = text = dict(choices).get(raw) or f"Nummer {raw}, nicht änderbar"
+        value = text = dict(choices).get(raw) or tr("Nummer {raw}, nicht änderbar", raw=raw)
         if not choices:
-            value = text = "erst das Objekt wählen"
+            value = text = tr("erst das Objekt wählen")
         return (Field("data", param.label, param.name, "choice", choices=choices, part=("param", index, param.name)) if choices else None,
                 f"    {param.label}", text, value, None, None)
     if param.kind == "attribute value":
         kind, choices, limits, value = _attribute_value(document, params)
-        text = ("ja" if value else "nein") if kind == "bool" else value
+        text = (tr("ja") if value else tr("nein")) if kind == "bool" else value
         color = int(value) if kind == "color" and int(value) < 256 else None
         shown = int(raw or 0) if kind == "ref" and int(raw or 0) in document.objects else None
         return Field("data", param.label, param.name, kind, choices=choices, limits=limits, part=("param", index, param.name)), \
@@ -378,11 +391,11 @@ def event_rows(document, oid: int) -> list[tuple]:
     for event in dict.fromkeys([*used, *offered]):
         mine = used.get(event, [])
         for index in range(len(mine) + 1):
-            title = event_title(event) + (", danach" if index else "")
-            value = NO_MACRO
+            title = event_title(event) + (tr(", danach") if index else "")
+            value = tr(NO_MACRO)
             if index < len(mine):
                 value = dict(macros).get(str(mine[index]), document.name(mine[index]))
-            field = Field("macros", title, "", "ref", choices=(("-1", NO_MACRO), ("0", NEW_MACRO), *macros), part=("event", event, index))
+            field = Field("macros", title, "", "ref", choices=(("-1", tr(NO_MACRO)), ("0", tr(NEW_MACRO)), *macros), part=("event", event, index))
             rows.append((field, title, value, value, mine[index] if index < len(mine) and mine[index] in document.objects else None, None))
     return rows
 
@@ -404,17 +417,17 @@ def change(document, oid: int, field: Field, value) -> tuple[dict, int | None]:
 
 
 def _change_command(document, oid: int, commands: list[str], index: int, value: str):
-    if value == REMOVE:
+    if value == tr(REMOVE):
         del commands[index]
-    elif value in (UP, DOWN):
-        other = index + (1 if value == DOWN else -1)
+    elif value in (tr(UP), tr(DOWN)):
+        other = index + (1 if value == tr(DOWN) else -1)
         commands[index], commands[other] = commands[other], commands[index]
     elif value in available(document):
         key = available(document)[value]
         old = document.sources[oid].commands[index][2] if index < len(commands) else {}
         commands[index:index + 1] = [_xml(document, key, _start_values(document, key, old, oid))]
-    elif value != ADD:
-        raise EditError(f"Den Befehl \"{value}\" gibt es nicht")
+    elif value != tr(ADD):
+        raise EditError(tr("Den Befehl \"{value}\" gibt es nicht", value=value))
 
 
 def _start_values(document, key: tuple[int, int], old: dict, oid: int) -> dict:
@@ -429,7 +442,7 @@ def _start_values(document, key: tuple[int, int], old: dict, oid: int) -> dict:
             elif targets and not param.empty and (len(targets) == 1 or key[0] == 190):  # 190 kann "keines" nicht ausdruecken
                 params[param.name] = str(targets[0])
             elif key[0] == 190:
-                raise EditError("Es gibt noch kein anderes Makro mit einer ID bis 255")
+                raise EditError(tr("Es gibt noch kein anderes Makro mit einer ID bis 255"))
     return _attribute_start(document, params) if key[0] == 175 else _linked(document, key, params)
 
 
@@ -467,17 +480,17 @@ def _raw(param: Param, field: Field, value) -> str:
     if param.kind in ("ref", "choice", "attribute"):
         found = [raw for raw, text in field.choices if text == value]
         if not found:
-            raise EditError(f"{param.label}: \"{value}\" gibt es nicht")
+            raise EditError(tr("{label}: \"{value}\" gibt es nicht", label=param.label, value=value))
         return found[0]
     if param.kind == "text":
         try:
             size = len(value.encode("latin-1"))
         except UnicodeEncodeError as err:
-            raise EditError(f"Das Zeichen \"{value[err.start]}\" gibt es im Zeichensatz Latin-1 nicht") from None
+            raise EditError(tr("Das Zeichen \"{value}\" gibt es im Zeichensatz Latin-1 nicht", value=value[err.start])) from None
         if size > param.limits[1]:
-            raise EditError(f"{size} Zeichen, erlaubt sind {param.limits[1]}")
+            raise EditError(tr("{size} Zeichen, erlaubt sind {value}", size=size, value=param.limits[1]))
         if value != value.strip() or re.search(r"[\0-\x1f\x7f-\x9f]", value):
-            raise EditError("Leerzeichen am Rand und Steuerzeichen gehen in einem Makrotext nicht")
+            raise EditError(tr("Leerzeichen am Rand und Steuerzeichen gehen in einem Makrotext nicht"))
         return value
     value = str(value).strip()
     if param.kind == "points":
@@ -486,14 +499,15 @@ def _raw(param: Param, field: Field, value) -> str:
     try:
         number = float(value.replace(",", ".")) if param.kind == "float" else int(value)
     except ValueError:
-        raise EditError(f"{param.label}: \"{value}\" ist keine {'' if param.kind == 'float' else 'ganze '}Zahl") from None
+        raise EditError(tr("{label}: \"{value}\" ist keine Zahl", label=param.label, value=value) if param.kind == "float" else tr("{label}: \"{value}\" ist keine ganze "
+                                                                                                      "Zahl", label=param.label, value=value)) from None
     if param.kind == "color":
         if not 0 <= number <= 255:
-            raise EditError(f"{param.label}: {number}, erlaubt ist 0 bis 255")
+            raise EditError(tr("{label}: {number}, erlaubt ist 0 bis 255", label=param.label, number=number))
         red, green, blue = PALETTE[number]
         return str(red | green << 8 | blue << 16)
     if not math.isfinite(number) or not low <= number <= high:
-        raise EditError(f"{param.label}: {value}, erlaubt ist {low} bis {high}")
+        raise EditError(tr("{label}: {value}, erlaubt ist {low} bis {high}", label=param.label, value=value, low=low, high=high))
     return f"{number:g}" if param.kind == "float" else str(number)
 
 
@@ -512,12 +526,12 @@ def _set_event(document, oid: int, event: int, index: int, field: Field, value: 
     from .objects import KINDS, new_object  # objects kennt die Makros nicht, nur umgekehrt
     raw = next((raw for raw, text in field.choices if text == value), None)
     if raw is None:
-        raise EditError(f"Das Makro \"{value}\" gibt es nicht")
+        raise EditError(tr("Das Makro \"{value}\" gibt es nicht", value=value))
     files, made = dict(document.files), None
-    if value == NEW_MACRO:
+    if value == tr(NEW_MACRO):
         raw = made = new_object(document, files, KINDS["CMacro"], [])
     macros = [macro for number, macro in document.sources[oid].events if number == event]
-    macros[index:index + 1] = [int(raw)] if value != NO_MACRO else []
+    macros[index:index + 1] = [int(raw)] if value != tr(NO_MACRO) else []
     jop = document.path.with_suffix(".jop")
     files[jop] = structure.set_event(files[jop], oid, event, EVENT_NAMES.get(event, (f"Event{event}",))[0], macros)
     return files, made

@@ -8,6 +8,7 @@ import struct
 
 from .iop import VTObject
 from .image import encode, encode_bytes
+from .language import tr
 from .palette import color_index, nearest
 from .png import repack
 from .project import Project, Source
@@ -127,7 +128,7 @@ class Generator:
     def _font(self, src: Source) -> int:
         font = self._linked(src, "CFontStyle")
         if font == NULL:
-            raise ValueError(f"{src.name} ({src.id}): keine Schrift zugewiesen")
+            raise ValueError(tr("{name} ({id}): keine Schrift zugewiesen", name=src.name, id=src.id))
         return font
 
     @staticmethod
@@ -213,7 +214,7 @@ class Generator:
         bar = lambda key: s.props[f"Bargraph.{key}"]  # noqa: E731
         kind = int(bar("Type"))
         if kind not in (1, 2, 3, 4):
-            raise Unsupported(f"Bargraph Typ {kind}")
+            raise Unsupported(tr("Bargraph Typ {kind}", kind=kind))
         options = _bits(int(bar("ShowBorder")), int(bar("ShowTargetLine")), int(bar("ShowTicks")),
                         False, kind in (3, 4), kind in (1, 3))
         return 18, dict(
@@ -230,11 +231,11 @@ class Generator:
     def CWindowMask(self, s):
         window_type = int(s.mask["WindowType"])
         if window_type not in (0, 1):
-            raise Unsupported(f"Fenstertyp {window_type}")
+            raise Unsupported(tr("Fenstertyp {window_type}", window_type=window_type))
         refs = [(_ref(s.mask[f"WindowRefObjectID{i}"]),) for i in (1, 2)] if window_type == 1 else []
         columns, rows = int(s.mask["Width"]) / 240, int(s.mask["Height"]) / 80  # Zelle 240x80
         if columns % 1 or rows % 1:
-            raise Unsupported("Fenstergroesse passt nicht ins Zellenraster 240x80")
+            raise Unsupported(tr("Fenstergroesse passt nicht ins Zellenraster 240x80"))
         return 34, dict(
             columns=int(columns), rows=int(rows), window_type=window_type, background=color_index(int(s.mask["BackColor"])),
             options=_bits(int(s.mask["Available"]), int(s.mask["Transparent"])), name=_ref(s.mask["WindowNameObjectID"]),
@@ -307,7 +308,7 @@ class Generator:
 
     def CArc(self, s):
         if int(s.props["Bargraph.Type"]) != 7:
-            raise Unsupported(f"CArc Typ {s.props['Bargraph.Type']}")
+            raise Unsupported(tr("CArc Typ {kind}", kind=s.props['Bargraph.Type']))
         return 19, dict(
             **self._size(s), color=color_index(int(s.props["Bargraph.Color"])),
             target_color=color_index(int(s.props["TargetLineColor"])),
@@ -320,11 +321,11 @@ class Generator:
         path = self.project.path(s.props["Path"])
         bits, packed, fresh = int(s.num("BitPerPixel")), s.flag("Encoding"), self.project.files.get(path)
         if fresh is None and not path.is_file():
-            raise ValueError(f"Bilddatei fehlt: {path}")
+            raise ValueError(tr("Bilddatei fehlt: {path}", path=path))
         width, height, data, colors = encode_bytes(fresh, bits, packed) if fresh else encode(path, bits, packed)
         if colors > 256:
-            self.warnings.append(f"{s.name} ({s.id}): Bild hat {colors} Farben. Ab 257 Farben "
-                                 "koennen einzelne Farbtoene leicht abweichen")
+            self.warnings.append(tr("{name} ({id}): Bild hat {colors} Farben. Ab 257 Farben koennen einzelne Farbtoene leicht abweichen",
+                                    name=s.name, id=s.id, colors=colors))
         return 20, dict(width=_int(s.num("Width")), actual_width=width, actual_height=height,
                         format={1: 0, 4: 1, 8: 2}[bits],
                         options=_bits(s.flag("Transparency"), s.flag("IsFlashing"), packed),
@@ -368,7 +369,7 @@ class Generator:
 
         table = GRAPHICS.get(sub) if command == 184 else COMMANDS.get(command)
         if table is None:
-            raise Unsupported(f"Makro-Kommando {command}" + (f"/{sub}" if command == 184 else ""))
+            raise Unsupported(tr("Makro-Kommando {command}", command=command) + (f"/{sub}" if command == 184 else ""))
         data = struct.pack("<B", command)
         if command == 184:
             data += field("id", "Object ID") + struct.pack("<B", sub)
@@ -400,7 +401,7 @@ class Generator:
     def CColorMap(self, s):
         sheet = {"256": "256Colors", "16": "16Colors", "2": "MonoChrome"}.get(s.props["ColorType"])
         if sheet is None:
-            raise Unsupported(f"Colour Map mit ColorType {s.props['ColorType']}")
+            raise Unsupported(tr("Colour Map mit ColorType {colortype}", colortype=s.props['ColorType']))
         colors = s.props[sheet].split("|")
         return 39, dict(colors=bytes(nearest(tuple(bytes.fromhex(c[1:]))) for c in colors))
 
@@ -412,7 +413,7 @@ class Generator:
     def _name(value: str) -> bytes:
         name = value.encode("latin-1")
         if len(name) != 8:
-            raise Unsupported(f"NAME mit {len(name)} statt 8 Zeichen")
+            raise Unsupported(tr("NAME mit {count} statt 8 Zeichen", count=len(name)))
         return name
 
     def CExternalObjectDefinition(self, s):
@@ -440,10 +441,10 @@ class Generator:
         path = self.project.path(s.props["Path"])
         fresh = self.project.files.get(path)
         if fresh is None and not path.is_file():
-            raise ValueError(f"Bilddatei fehlt: {path}")
+            raise ValueError(tr("Bilddatei fehlt: {path}", path=path))
         data, proven = repack(path, fresh)
         if not proven:
-            self.warnings.append(f"{s.name} ({s.id}): PNG ist nicht 8 Bit RGBA und wird unveraendert uebernommen")
+            self.warnings.append(tr("{name} ({id}): PNG ist nicht 8 Bit RGBA und wird unveraendert uebernommen", name=s.name, id=s.id))
         return 46, dict(format=0, data=data)
 
     def CWorkingSetSpecialControls(self, s):
@@ -474,7 +475,7 @@ class Generator:
     def CFontStyle(self, s):
         size = (int(s.num("Width")), int(s.num("Height")))
         if size not in FONT_SIZES:
-            raise ValueError(f"{s.name} ({s.id}): Schriftgroesse {size[0]}x{size[1]} gibt es nicht")
+            raise ValueError(tr("{name} ({id}): Schriftgroesse {size}x{size2} gibt es nicht", name=s.name, id=s.id, size=size[0], size2=size[1]))
         proportional = self.vt4 and s.flag("Proportional")  # dann zaehlt die Hoehe in Pixeln (Table B.46)
         return 23, dict(color=color_index(int(s.props["Color"])), size=size[1] if proportional else FONT_SIZES.index(size),
                         type=int(s.num("ISOFontType")),
@@ -484,7 +485,7 @@ class Generator:
     def CLineStyle(self, s):
         style = int(s.num("Style"))
         if style not in (0, 7):
-            raise Unsupported(f"Linienart {style}")
+            raise Unsupported(tr("Linienart {style}", style=style))
         # 0 = durchgezogen, 7 = eigenes Muster
         return 24, dict(color=color_index(int(s.props["Color"])), width=int(s.num("Width")),
                         art=int(s.props["LineArtBits"], 2) if style == 7 else 0xFFFF)
@@ -513,21 +514,21 @@ class Generator:
             elif self.project.platform >= 14:  # erweiterte Referenz ab VT5 (4.6.22.3)
                 macros += [(255, macro & 255), (event, macro >> 8)]
             else:
-                raise ValueError(f"Makro {macro} am Ereignis {event}: IDs ueber 255 gibt es erst ab VT-Version 5")
+                raise ValueError(tr("Makro {macro} am Ereignis {event}: IDs ueber 255 gibt es erst ab VT-Version 5", macro=macro, event=event))
         if len(macros) > 255:
-            raise ValueError(f"{len(macros)} Makro-Eintraege, erlaubt sind 255")
+            raise ValueError(tr("{count} Makro-Eintraege, erlaubt sind 255", count=len(macros)))
         return VTObject(src.id, kind, values)
 
     def check(self) -> list[str]:
         errors = []
         sets = [s for s in self.objects.values() if s.cls == "CWorkingSet"]
         if len(sets) != 1:
-            errors.append(f"Genau ein Working Set erwartet, gefunden: {len(sets)}")
-        errors += [f"{s.name} ({s.id}): Working Set braucht mindestens ein Objekt" for s in sets if not s.children]
+            errors.append(tr("Genau ein Working Set erwartet, gefunden: {count}", count=len(sets)))
+        errors += [tr("{name} ({id}): Working Set braucht mindestens ein Objekt", name=s.name, id=s.id) for s in sets if not s.children]
         for s in self.objects.values():
             for ref in [*s.refs, *(c.target for c in s.children)]:
                 if ref not in self.objects:
-                    errors.append(f"{s.name} ({s.id}): verweist auf fehlendes Objekt {ref}")
+                    errors.append(tr("{name} ({id}): verweist auf fehlendes Objekt {ref}", name=s.name, id=s.id, ref=ref))
         return errors
 
     def build(self) -> tuple[list[VTObject], list[str]]:
@@ -537,7 +538,7 @@ class Generator:
             try:
                 pool.append(self.convert(src))
             except Unsupported as err:
-                errors.append(f"{src.name} ({oid}): noch nicht unterstuetzt: {err}")
+                errors.append(tr("{name} ({oid}): noch nicht unterstuetzt: {err}", name=src.name, oid=oid, err=err))
             except (ValueError, KeyError) as err:
                 errors.append(f"{src.name} ({oid}): {err}")
         return pool, errors

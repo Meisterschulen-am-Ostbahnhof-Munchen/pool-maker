@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from .language import tr
+
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -51,7 +53,7 @@ def repack(path: Path, raw: bytes | None = None) -> tuple[bytes, bool]:
     raw: Inhalt, wenn die Datei noch nicht gespeichert ist."""
     raw = raw or path.read_bytes()
     if raw[:8] != SIGNATURE:
-        raise ValueError(f"Keine PNG-Datei: {path}")
+        raise ValueError(tr("Keine PNG-Datei: {path}", path=path))
     if raw[24:26] != b"\x08\x06":  # bisher nur 8 Bit RGBA untersucht
         return raw, False
     with Image.open(BytesIO(raw)) as image:

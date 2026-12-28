@@ -2,20 +2,20 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+There are no numbered releases yet. Security fixes go into the current state of the `main` branch.
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please do not open a public issue. Use **Report a vulnerability** on the
+[Security tab](../../security/advisories/new) of this repository. The report is only visible to the maintainers.
+German and English are both fine.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Helpful details: the version (commit) used, the steps, and if possible a small file that shows the problem. Typical
+cases are project, picture or `.iop` files from others that make Pool Maker execute code or write files outside the
+project folder.
+
+We will tell you whether we can confirm the problem and when a fix is
+available. Fixed vulnerabilities are published as a security advisory.
+
+Errors in the object pools themselves or wrong messages of the validator are not security problems, please open a normal
+issue for them.

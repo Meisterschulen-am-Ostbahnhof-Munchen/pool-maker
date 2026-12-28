@@ -6,6 +6,7 @@ from __future__ import annotations
 from . import structure
 from .edit import locate, replace_values
 from .fields import EditError, place_values
+from .language import shown, tr
 from .objects import KINDS, add_proxy, check_parent, drop, label_of, new_object
 
 CONTAINER = 3
@@ -47,7 +48,7 @@ def group(document, places: list[tuple[int, int]]) -> tuple[dict, int]:
     """Legt einen Container um Geschwister (Elternobjekt, Platz). Er kommt dorthin, wo das vorderste lag."""
     places = sorted(set(places))
     if not places or len({parent for parent, _ in places}) != 1:
-        raise EditError("Gruppieren lassen sich nur Objekte mit demselben Elternobjekt")
+        raise EditError(tr("Gruppieren lassen sich nur Objekte mit demselben Elternobjekt"))
     parent, files, renderer = places[0][0], dict(document.files), document.renderer(True)
     _no_animation(document, parent)
     check_parent(document, parent, [CONTAINER])
@@ -56,9 +57,9 @@ def group(document, places: list[tuple[int, int]]) -> tuple[dict, int]:
     left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
     size = max(x + w for x, _, w, _ in boxes) - left, max(y + h for _, y, _, h in boxes) - top
     if not all(size):
-        raise EditError("Die Auswahl hat keine Größe, darum lässt sich kein Container legen")
+        raise EditError(tr("Die Auswahl hat keine Größe, darum lässt sich kein Container legen"))
     if max(size) > 65535:
-        raise EditError(f"Der Container wäre {size[0]}x{size[1]} groß, erlaubt ist 65535")
+        raise EditError(tr("Der Container wäre {size}x{size2} groß, erlaubt ist 65535", size=size[0], size2=size[1]))
     box = new_object(document, files, KINDS["CGroup"], [])
     jop = document.path.with_suffix(".jop")
     data = replace_values(files[jop], box, {"Width": str(size[0]), "Height": str(size[1])})
@@ -74,25 +75,25 @@ def group(document, places: list[tuple[int, int]]) -> tuple[dict, int]:
 
 def _no_animation(document, parent: int):
     if document.objects[parent].type == 44:
-        raise EditError(f"{document.name(parent)} ist eine Animation, jedes Kind ist dort ein eigenes Bild")
+        raise EditError(tr("{name} ist eine Animation, jedes Kind ist dort ein eigenes Bild", name=document.name(parent)))
 
 
 def _check_ungroup(document, box: int):
     name, obj = document.name(box), document.objects[box]
     if obj.type != CONTAINER:
-        raise EditError(f"{name} ist kein Container")
+        raise EditError(tr("{name} ist kein Container", name=name))
     if obj["hidden"]:
-        raise EditError(f"{name} ist versteckt. Aufgelöst wäre sein Inhalt immer zu sehen")
+        raise EditError(tr("{name} ist versteckt. Aufgelöst wäre sein Inhalt immer zu sehen", name=name))
     if not obj["children"]:
-        raise EditError(f"{name} ist leer. Entf löscht ihn")
+        raise EditError(tr("{name} ist leer. Entf löscht ihn", name=name))
     users = document.users.get(box, [])
-    others = list(dict.fromkeys(f"{document.name(user)} ({word})" for user, word in users if word != "Kind"))
+    others = list(dict.fromkeys(f"{document.name(user)} ({shown(word)})" for user, word in users if word != "Kind"))
     if others:
-        raise EditError(f"{name} wird noch angesprochen von: {', '.join(others[:5])}")
+        raise EditError(tr("{name} wird noch angesprochen von: {join}", name=name, join=', '.join(others[:5])))
     if len(users) > 1:
-        raise EditError(f"{name} kommt {len(users)}-mal vor, der Inhalt müsste an jeder Stelle eigens liegen")
+        raise EditError(tr("{name} kommt {count}-mal vor, der Inhalt müsste an jeder Stelle eigens liegen", name=name, count=len(users)))
     if document.sources[box].events:
-        raise EditError(f"An {name} hängen Makros, sie gingen verloren")
+        raise EditError(tr("An {name} hängen Makros, sie gingen verloren", name=name))
 
 
 def ungroup(document, parent: int, slot: int) -> dict:

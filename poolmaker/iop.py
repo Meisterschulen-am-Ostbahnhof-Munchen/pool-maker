@@ -26,6 +26,8 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass, field
 
+from .language import tr
+
 ITEMS = {"xy": "<Hhh", "id": "<H", "macro": "<BB", "point": "<HH", "lang": "<2s",
          "label": "<HHBH", "argb": "<4s", "locale": "<4s"}
 
@@ -125,7 +127,7 @@ def parse(data: bytes, layouts=TYPES) -> list[VTObject]:
         nonlocal pos
         size = struct.calcsize(fmt)
         if pos + size > len(data):
-            raise PoolError(f"Dateiende in {what} bei Offset {pos}")
+            raise PoolError(tr("Dateiende in {what} bei Offset {pos}", what=what, pos=pos))
         value = struct.unpack_from(fmt, data, pos)
         pos += size
         return value
@@ -134,7 +136,7 @@ def parse(data: bytes, layouts=TYPES) -> list[VTObject]:
         start = pos
         oid, kind = take("<HB", "Objektkopf")
         if kind not in layouts:
-            raise PoolError(f"Unbekannter Objekttyp {kind} (ID {oid}) bei Offset {start}")
+            raise PoolError(tr("Unbekannter Objekttyp {kind} (ID {oid}) bei Offset {start}", kind=kind, oid=oid, start=start))
         name, layout = layouts[kind]
         where = f"{name} {oid}"
         obj, counts, end = VTObject(oid, kind), {}, None
@@ -156,7 +158,7 @@ def parse(data: bytes, layouts=TYPES) -> list[VTObject]:
             else:
                 obj.values[key] = take("<" + spec, where)[0]
         if end not in (None, pos):
-            raise PoolError(f"{where}: Laengenfeld passt nicht zum Inhalt")
+            raise PoolError(tr("{where}: Laengenfeld passt nicht zum Inhalt", where=where))
         pool.append(obj)
     return pool
 
@@ -186,7 +188,8 @@ def serialize(pool: list[VTObject], layouts=TYPES) -> bytes:
                 try:
                     out += struct.pack("<" + spec, obj[key])
                 except struct.error as err:
-                    raise PoolError(f"{obj.type_name} {obj.id}: {key} = {obj[key]!r} passt nicht ins Feld ({err})") from err
+                    raise PoolError(tr("{type_name} {id}: {key} = {obj!r} passt nicht ins Feld ({err})", type_name=obj.type_name, id=obj.id, key=key,
+                                       obj=obj[key], err=err)) from err
         if length_at is not None:
             size = struct.calcsize(length_fmt)
             struct.pack_into(length_fmt, out, length_at, len(out) - length_at - size)

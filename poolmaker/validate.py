@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .iop import SINCE, TYPES, PoolError, VTObject, parse
+from .language import add_option, from_command_line, tr
 from .relations import (CHILDREN, COMMANDS, CONTAINER, EVENTS, GRAPHICS_REFS, LABEL_GRAPHIC, LABELLED, MACRO, POINTER,
                         TRIGGERS, split_commands)
 from .terminal import Terminal, TerminalError, check_terminal, load_terminal
@@ -128,12 +129,19 @@ LABELS = {
 }
 
 
+LEVELS = {"error": "Fehler", "warning": "Warnung", "hint": "Hinweis"}
+
+
 @dataclass
 class Finding:
-    level: str  # Fehler, Warnung oder Hinweis
+    level: str  # aus LEVELS
     object_id: int | None
     code: int | None  # feste Nummer der Regel, None: ohne Nummer
     text: str
+
+    @property
+    def title(self) -> str:
+        return tr(LEVELS[self.level])
 
 
 def names_from_header(path: Path) -> dict[int, str]:
@@ -183,20 +191,21 @@ class Validator:
         return f"{self.objects[oid].type_name} {oid}" if oid in self.objects else str(oid)
 
     def error(self, obj, code, text):
-        self.findings.append(Finding("Fehler", obj.id if obj else None, code, text))
+        self.findings.append(Finding("error", obj.id if obj else None, code, text))
 
     def warn(self, obj, text, code=None):
-        self.findings.append(Finding("Warnung", obj.id if obj else None, code, text))
+        self.findings.append(Finding("warning", obj.id if obj else None, code, text))
 
     def hint(self, obj, text):
-        self.findings.append(Finding("Hinweis", obj.id if obj else None, None, text))
+        self.findings.append(Finding("hint", obj.id if obj else None, None, text))
 
     def run(self) -> list[Finding]:
         self.whole_pool()
         for obj in self.pool:
             since = SINCE.get(obj.type, 2)
             if since > self.vt:
-                self.error(obj, 14, f"{obj.type_name} gibt es erst ab VT-Version {since}, geprueft wird fuer {self.vt}")
+                self.error(obj, 14, tr("{type_name} gibt es erst ab VT-Version {since}, geprueft wird fuer {vt}", type_name=obj.type_name,
+                                       since=since, vt=self.vt))
                 continue
             self.ranges(obj)
             self.references(obj)
@@ -213,18 +222,18 @@ class Validator:
     def whole_pool(self):
         sets = [o for o in self.pool if o.type == 0]
         if len(sets) != 1:
-            self.error(None, 30, f"Es muss genau ein Working Set geben, gefunden: {len(sets)}")
+            self.error(None, 30, tr("Es muss genau ein Working Set geben, gefunden: {count}", count=len(sets)))
         for kind in (40, 47):
             several = [o for o in self.pool if o.type == kind]
             for obj in several[1:]:
-                self.error(obj, 24 if kind == 40 else None, f"{obj.type_name} darf es nur einmal geben")
+                self.error(obj, 24 if kind == 40 else None, tr("{type_name} darf es nur einmal geben", type_name=obj.type_name))
         seen = set()
         for obj in self.pool:
             if obj.id in seen:
-                self.error(obj, None, "Die Objekt-ID kommt mehrfach vor")
+                self.error(obj, None, tr("Die Objekt-ID kommt mehrfach vor"))
             seen.add(obj.id)
             if obj.id == NULL:
-                self.error(obj, 1, "Die Objekt-ID FFFF ist fuer \"kein Objekt\" reserviert")
+                self.error(obj, 1, tr("Die Objekt-ID FFFF ist fuer \"kein Objekt\" reserviert"))
 
     def ranges(self, obj):
         for key, allowed in RANGES.get(obj.type, {}).items():
@@ -232,32 +241,35 @@ class Validator:
                 allowed = allowed[self.vt < 4]
             low, high = allowed
             if not low <= obj[key] <= high:
-                self.error(obj, 1, f"{LABELS.get(key, key)} = {obj[key]}, erlaubt ist {low} bis {high}")
+                self.error(obj, 1, tr("{field} = {obj}, erlaubt ist {low} bis {high}", field=tr(LABELS.get(key, key)), obj=obj[key], low=low, high=high))
         for key, (low, high) in COUNTS.get(obj.type, {}).items():
             if not low <= len(obj[key]) <= high:
-                self.error(obj, 1, f"{LABELS.get(key, key)}: {len(obj[key])} Stueck, erlaubt sind {low} bis {high}")
+                self.error(obj, 1, tr("{field}: {count} Stueck, erlaubt sind {low} bis {high}", field=tr(LABELS.get(key, key)), count=len(obj[key]), low=low,
+                                      high=high))
 
     def reference(self, obj, oid, what, allowed=None, null=False, code=3):
         if oid == NULL:
             if not null:
-                self.error(obj, 1, f"{what} fehlt (FFFF)")
+                self.error(obj, 1, tr("{what} fehlt (FFFF)", what=what))
         elif oid not in self.objects:
-            self.error(obj, 3, f"{what}: Objekt {self.label(oid)} gibt es nicht")
+            self.error(obj, 3, tr("{what}: Objekt {label} gibt es nicht", what=what, label=self.label(oid)))
         elif allowed and self.objects[oid].type not in allowed:
-            wanted = " oder ".join(TYPES[t][0] for t in allowed)
-            self.error(obj, code, f"{what}: {self.label(oid)} ist ein {self.objects[oid].type_name}, erlaubt ist {wanted}")
+            wanted = tr(" oder ").join(TYPES[t][0] for t in allowed)
+            self.error(obj, code, tr("{what}: {label} ist ein {type_name}, erlaubt ist {wanted}", what=what, label=self.label(oid),
+                                     type_name=self.objects[oid].type_name, wanted=wanted))
 
     def references(self, obj):
         for key, (allowed, null, code) in REFS.get(obj.type, {}).items():
-            self.reference(obj, obj[key], LABELS.get(key, key), allowed, null, code)
+            self.reference(obj, obj[key], tr(LABELS.get(key, key)), allowed, null, code)
         for key in ("children", "items", "refs"):
             for child in obj.values.get(key, []):
-                self.reference(obj, child[0], "Kindobjekt", null=obj.type in NULL_ITEMS and key != "children" or obj.type == 41)
+                self.reference(obj, child[0], tr("Kindobjekt"), null=obj.type in NULL_ITEMS and key != "children" or obj.type == 41)
         for event, macro in self.macros_of(obj):
             if macro not in self.objects:
-                self.error(obj, 7, f"Makro {self.label(macro)} am Ereignis {event} gibt es nicht")
+                self.error(obj, 7, tr("Makro {label} am Ereignis {event} gibt es nicht", label=self.label(macro), event=event))
             elif self.objects[macro].type != MACRO:
-                self.error(obj, 51, f"Makro am Ereignis {event}: {self.label(macro)} ist ein {self.objects[macro].type_name}")
+                self.error(obj, 51, tr("Makro am Ereignis {event}: {label} ist ein {type_name}", event=event, label=self.label(macro),
+                                       type_name=self.objects[macro].type_name))
 
     # --- Beziehungen (Stufe 2) --------------------------------------------
     def macros_of(self, obj) -> list[tuple[int, int]]:
@@ -275,15 +287,15 @@ class Validator:
         for event, _ in self.macros_of(obj):
             if event in range(1, 29):
                 if event not in EVENTS.get(obj.type, ()):
-                    self.error(obj, 6, f"Ereignis {event} gibt es bei {obj.type_name} nicht")
+                    self.error(obj, 6, tr("Ereignis {event} gibt es bei {type_name} nicht", event=event, type_name=obj.type_name))
                 elif event in (27, 28) and obj.type == 34 and obj["window_type"]:
-                    self.warn(obj, f"Ereignis {event} kommt nur bei Fenstertyp 0 vor")
+                    self.warn(obj, tr("Ereignis {event} kommt nur bei Fenstertyp 0 vor", event=event))
             elif event in range(240, 255):
-                self.warn(obj, f"Ereignis {event} ist herstellerspezifisch", 5)
+                self.warn(obj, tr("Ereignis {event} ist herstellerspezifisch", event=event), 5)
             else:
-                self.error(obj, 5, f"Ereignis {event} ist nicht definiert")
+                self.error(obj, 5, tr("Ereignis {event} ist nicht definiert", event=event))
 
-    def allowed(self, obj, oid, table, what="Kindobjekt", code=4):
+    def allowed(self, obj, oid, table, what=None, code=4):
         """Prueft ein Kind. Durch Container und Object Pointer hindurch zaehlt deren
         Inhalt (Tabelle A.2, NOTE 2 und 3). Ohne Rekursion, der Pool kann beliebig tief sein."""
         came_from, todo = {oid: None}, [oid]
@@ -299,9 +311,9 @@ class Validator:
                 while step is not None:
                     path.append(self.label(step))
                     step = came_from[step]
-                via = f" (ueber {', '.join(reversed(path[-5:]))}{' ...' if len(path) > 5 else ''})" if path else ""
-                limit = f" ist erst ab VT-Version {since} erlaubt" if since else " ist hier nicht erlaubt"
-                self.error(obj, code, f"{what} {self.label(number)}{via}: {child.type_name}{limit}")
+                via = tr(" (ueber {join}{value})", join=', '.join(reversed(path[-5:])), value=' ...' if len(path) > 5 else '') if path else ""
+                limit = tr(" ist erst ab VT-Version {since} erlaubt", since=since) if since else tr(" ist hier nicht erlaubt")
+                self.error(obj, code, f"{what or tr('Kindobjekt')} {self.label(number)}{via}: {child.type_name}{limit}")
                 continue
             if child.type == POINTER:
                 inside = [child["target"]]
@@ -343,7 +355,7 @@ class Validator:
                     if event and target in self.objects:
                         targets.update(m for e, m in self.macros_of(self.objects[target]) if e == event)
         for loop in cycles(links):
-            self.error(self.objects[loop[0]], 25, "Makroschleife: " + " -> ".join(self.label(x) for x in (*loop, loop[0])))
+            self.error(self.objects[loop[0]], 25, tr("Makroschleife: ") + " -> ".join(self.label(x) for x in (*loop, loop[0])))
 
     def nesting(self):
         links = {}
@@ -354,7 +366,7 @@ class Validator:
             links[obj.id] = {x for x in kids if x in self.objects} if obj.type not in (40, 41) else set()
         loops = cycles(links)
         for loop in loops:
-            self.error(self.objects[loop[0]], None, "Objekte enthalten sich gegenseitig: "
+            self.error(self.objects[loop[0]], None, tr("Objekte enthalten sich gegenseitig: ")
                        + " -> ".join(self.label(x) for x in (*loop, loop[0])))
         if loops:
             return
@@ -372,8 +384,9 @@ class Validator:
         deepest = max(depth, key=depth.get, default=None)
         if deepest is not None and depth[deepest] > MAX_DEPTH:
             # 30 Ebenen muss ein VT ab Version 5 koennen (4.6.1.3), mehr ist nicht verboten, aber unsicher.
-            self.findings.append(Finding("Warnung", None, 11, f"Verschachtelung ab {self.label(deepest)} ist {depth[deepest]} "
-                                         f"Ebenen tief. Ein Terminal muss nur {MAX_DEPTH} Ebenen koennen"))
+            self.findings.append(Finding("warning", None, 11, tr("Verschachtelung ab {label} ist {depth} Ebenen tief. Ein Terminal muss nur "
+                                                                 "{max_depth} Ebenen koennen", label=self.label(deepest), depth=depth[deepest],
+                                                                 max_depth=MAX_DEPTH)))
 
     # --- Regeln einzelner Objekttypen -------------------------------------
     def type_0(self, obj):
@@ -382,16 +395,16 @@ class Validator:
 
     def language(self, obj, code):
         if not re.fullmatch(rb"[A-Za-z]{2}", code):
-            self.error(obj, 29, f"Sprachkuerzel {code!r} besteht nicht aus zwei Buchstaben")
+            self.error(obj, 29, tr("Sprachkuerzel {code!r} besteht nicht aus zwei Buchstaben", code=code))
 
     def type_6(self, obj):
         if self.vt < 4 and obj["options"] == 2:
-            self.error(obj, 1, "Optionen = 2: Der Zustand \"gedrueckt\" gilt nur fuer rastende Tasten")
+            self.error(obj, 1, tr("Optionen = 2: Der Zustand \"gedrueckt\" gilt nur fuer rastende Tasten"))
 
     def type_8(self, obj):
         text = self.objects.get(obj["variable"])
         if text and text.type == 22 and len(text["text"]) > 255:
-            self.error(text, 8, f"{len(text['text'])} Bytes lang, am Eingabefeld {self.label(obj.id)} sind 255 erlaubt")
+            self.error(text, 8, tr("{count} Bytes lang, am Eingabefeld {label} sind 255 erlaubt", count=len(text['text']), label=self.label(obj.id)))
 
     def type_20(self, obj):
         width, height, data = obj["actual_width"], obj["actual_height"], obj["data"]
@@ -401,33 +414,33 @@ class Validator:
         need = -(-width // per_byte) * height
         if obj["options"] & 4:
             if len(data) % 2:
-                self.warn(obj, "Die RLE-Daten haben eine ungerade Laenge")
+                self.warn(obj, tr("Die RLE-Daten haben eine ungerade Laenge"))
             have = sum(data[0:len(data) // 2 * 2:2])
         else:
             have = len(data)
         if have < need:
-            self.error(obj, 28, f"Zu wenig Bilddaten: {have} statt {need} Bytes")
+            self.error(obj, 28, tr("Zu wenig Bilddaten: {have} statt {need} Bytes", have=have, need=need))
         elif have > need:
-            self.warn(obj, f"Mehr Bilddaten als noetig: {have} statt {need} Bytes")
+            self.warn(obj, tr("Mehr Bilddaten als noetig: {have} statt {need} Bytes", have=have, need=need))
 
     def type_23(self, obj):
         size, kind = obj["size"], obj["type"]
         if self.vt >= 4 and obj["style"] & 128:
             if size < 8:
-                self.error(obj, 1, f"Proportionale Schrift: Hoehe {size}, erlaubt ist ab 8")
+                self.error(obj, 1, tr("Proportionale Schrift: Hoehe {size}, erlaubt ist ab 8", size=size))
         elif size > 14:
-            self.error(obj, 1, f"Schriftgroesse = {size}, erlaubt ist 0 bis 14")
+            self.error(obj, 1, tr("Schriftgroesse = {size}, erlaubt ist 0 bis 14", size=size))
         if self.vt < 4 and kind not in (0, 1, 255):
-            self.error(obj, 1, f"Zeichensatz = {kind}, erlaubt sind 0, 1 und 255")
+            self.error(obj, 1, tr("Zeichensatz = {kind}, erlaubt sind 0, 1 und 255", kind=kind))
         else:
             self.font_type(obj, kind)
 
     def font_type(self, obj, kind, where=""):
         """Tabelle K.1"""
         if kind >= 240:
-            self.warn(obj, f"{where}Zeichensatz {kind} ist herstellerspezifisch, nicht jedes Terminal kennt ihn")
+            self.warn(obj, tr("{where}Zeichensatz {kind} ist herstellerspezifisch, nicht jedes Terminal kennt ihn", where=where, kind=kind))
         elif kind in (3, 6) or kind >= 8:
-            self.error(obj, 31, f"{where}Zeichensatz {kind} ist reserviert")
+            self.error(obj, 31, tr("{where}Zeichensatz {kind} ist reserviert", where=where, kind=kind))
 
     def leads_to_text(self, obj, key):
         """Name und Titel duerfen ueber Object Pointer auf einen Output String zeigen."""
@@ -436,10 +449,11 @@ class Validator:
             seen.add(oid)
             oid = self.objects[oid]["target"]
         if seen and (oid not in self.objects or self.objects[oid].type != 11):
-            self.error(obj, 49, f"{LABELS[key]}: Der Object Pointer {self.label(obj[key])} fuehrt nicht zu einem OutputString")
+            self.error(obj, 49, tr("{field}: Der Object Pointer {label} fuehrt nicht zu einem OutputString", field=tr(LABELS[key]),
+                                   label=self.label(obj[key])))
 
     def type_35(self, obj):
-        self.allowed(obj, obj["icon"], LABEL_GRAPHIC, "Symbol")
+        self.allowed(obj, obj["icon"], LABEL_GRAPHIC, tr("Symbol"))
         self.leads_to_text(obj, "name")
 
     def new_value(self, obj, command, oid, number, value):
@@ -449,73 +463,76 @@ class Validator:
         if command == 175:
             key = attributes.key_of(kind, number)
             if key is None:
-                self.error(obj, None, f"Befehl 175: Attribut {number} gibt es bei {self.label(oid)} nicht")
+                self.error(obj, None, tr("Befehl 175: Attribut {number} gibt es bei {label} nicht", number=number, label=self.label(oid)))
                 return
             if number not in dict(attributes.writable(kind, self.vt)):
-                self.error(obj, None, f"Befehl 175: Attribut {number} von {self.label(oid)} ist nur lesbar")
+                self.error(obj, None, tr("Befehl 175: Attribut {number} von {label} ist nur lesbar", number=number, label=self.label(oid)))
                 return
             low, high = attributes.limits(kind, key, self.vt)
             number = attributes.decode(kind, key, value)
             if not attributes.reference(kind, key) and not low <= number <= high:
-                self.error(obj, None, f"Befehl 175: {LABELS.get(key, key)} von {self.label(oid)} = {number}, erlaubt ist {low} bis {high}")
+                self.error(obj, None, tr("Befehl 175: {field} von {label} = {number}, erlaubt ist {low} bis {high}", field=tr(LABELS.get(key, key)),
+                                         label=self.label(oid), number=number, low=low, high=high))
         else:
             key = {27: "target", 48: "value"}.get(kind)
         found = attributes.reference(kind, key)
         if found and value == NULL and not found[1] or found and value != NULL and value not in self.objects:
-            self.error(obj, 3, f"Befehl {command}: Neuer Wert fuer {self.label(oid)}: Objekt {value} gibt es nicht")
+            self.error(obj, 3, tr("Befehl {command}: Neuer Wert fuer {label}: Objekt {value} gibt es nicht", command=command, label=self.label(oid),
+                                  value=value))
         elif found and found[0] and value != NULL and self.objects[value].type not in found[0]:
-            self.error(obj, None, f"Befehl {command}: {self.label(value)} passt nicht als {LABELS.get(key, key)} von {self.label(oid)}")
+            self.error(obj, None, tr("Befehl {command}: {label} passt nicht als {field} von {label2}", command=command, label=self.label(value),
+                                     field=tr(LABELS.get(key, key)), label2=self.label(oid)))
 
     def type_28(self, obj):
         for data, complete in split_commands(obj["data"]):
             since, refs = COMMANDS.get(data[0], (99, ()))
             if since > self.vt:
-                why = f"erst ab VT-Version {since} erlaubt" if since < 99 else "in einem Makro nicht erlaubt"
-                self.error(obj, 10, f"Befehl {data[0]} ist {why}")
+                why = tr("erst ab VT-Version {since} erlaubt", since=since) if since < 99 else tr("in einem Makro nicht erlaubt")
+                self.error(obj, 10, tr("Befehl {data} ist {why}", data=data[0], why=why))
                 if not complete:
                     break
                 continue
             if not complete:
-                self.error(obj, 27, f"Befehl {data[0]} ist unvollstaendig oder nicht auf 8 Bytes aufgefuellt")
+                self.error(obj, 27, tr("Befehl {data} ist unvollstaendig oder nicht auf 8 Bytes aufgefuellt", data=data[0]))
                 break
             if data[0] == 184 and data[3] in GRAPHICS_REFS:
                 refs = (*refs, (4, GRAPHICS_REFS[data[3]]))
             elif data[0] == 184 and data[3] > 20:
-                self.error(obj, 10, f"Unterbefehl {data[3]} von Befehl 184 gibt es nicht")
+                self.error(obj, 10, tr("Unterbefehl {data} von Befehl 184 gibt es nicht", data=data[3]))
             if data[0] in (188, 190):
                 target = data[1] if data[0] == 190 else int.from_bytes(data[1:3], "little")
                 if target not in self.objects:
-                    self.error(obj, 7, f"Befehl {data[0]}: Makro {target} gibt es nicht")
+                    self.error(obj, 7, tr("Befehl {data}: Makro {target} gibt es nicht", data=data[0], target=target))
                 elif self.objects[target].type != MACRO:
-                    self.error(obj, 51, f"Befehl {data[0]}: {self.label(target)} ist kein Makro")
+                    self.error(obj, 51, tr("Befehl {data}: {label} ist kein Makro", data=data[0], label=self.label(target)))
                 continue
             for at, null in refs:
                 oid = int.from_bytes(data[at:at + 2], "little")
                 if oid not in self.objects and not (null and oid == NULL):
-                    self.error(obj, 3, f"Befehl {data[0]}: Objekt {oid} gibt es nicht")
+                    self.error(obj, 3, tr("Befehl {data}: Objekt {oid} gibt es nicht", data=data[0], oid=oid))
                 elif data[0] == 162 and oid == NULL and data[3] != 255:
-                    self.error(obj, None, "Befehl 162 ohne Objekt: Byte 4 muss FF sein")
+                    self.error(obj, None, tr("Befehl 162 ohne Objekt: Byte 4 muss FF sein"))
                 elif data[0] in (168, 175):
                     self.new_value(obj, data[0], oid, data[3], int.from_bytes(data[4:8], "little"))
         if self.vt < 5 and obj.id > 255:
-            self.error(obj, 1, "Makros duerfen bis VT-Version 4 nur IDs von 0 bis 255 haben")
+            self.error(obj, 1, tr("Makros duerfen bis VT-Version 4 nur IDs von 0 bis 255 haben"))
 
     def type_4(self, obj):
         count = len(obj["children"])  # leere Object Pointer zaehlen mit, sie sind Platzhalter
         if count > 1 and count % 2:
-            self.warn(obj, f"{count} Tasten: Bei paarweiser Anordnung bleibt eine ohne Partner. "
-                           "Mit einem leeren Object Pointer auffuellen")
+            self.warn(obj, tr("{count} Tasten: Bei paarweiser Anordnung bleibt eine ohne Partner. Mit einem leeren Object Pointer auffuellen",
+                              count=count))
 
     def type_33(self, obj):
         if obj["kind"] == 2 and obj["target"] != NULL:
-            self.error(obj, 32, "Bei Pointer Type 2 muss die Objekt-ID FFFF sein (Tabelle J.6)")
+            self.error(obj, 32, tr("Bei Pointer Type 2 muss die Objekt-ID FFFF sein (Tabelle J.6)"))
 
     def type_31(self, obj):
         kind = obj["function"] & 31
         if kind == 31:  # nicht verboten, im Pool aber ohne Bedeutung
-            self.warn(obj, "Auxiliary-Funktionsart 31 beschreibt keine Funktion")
+            self.warn(obj, tr("Auxiliary-Funktionsart 31 beschreibt keine Funktion"))
         elif kind > 14:
-            self.error(obj, 22, f"Auxiliary-Funktionsart {kind} ist reserviert")
+            self.error(obj, 22, tr("Auxiliary-Funktionsart {kind} ist reserviert", kind=kind))
 
     type_32 = type_31
 
@@ -524,65 +541,66 @@ class Validator:
         if kind not in WINDOW_REFS:
             return
         if len(obj["refs"]) != WINDOW_REFS[kind]:
-            self.error(obj, 23, f"Fenstertyp {kind} braucht {WINDOW_REFS[kind]} Verweise, vorhanden: {len(obj['refs'])}")
+            self.error(obj, 23, tr("Fenstertyp {kind} braucht {window_refs} Verweise, vorhanden: {count}", kind=kind, window_refs=WINDOW_REFS[kind],
+                                   count=len(obj['refs'])))
         if kind and obj["children"]:
-            self.error(obj, 23, f"Fenstertyp {kind} darf keine eigenen Kindobjekte haben")
+            self.error(obj, 23, tr("Fenstertyp {kind} darf keine eigenen Kindobjekte haben", kind=kind))
         if kind and obj["icon"] == NULL:
-            self.error(obj, 23, f"Fenstertyp {kind} braucht ein Symbol")
+            self.error(obj, 23, tr("Fenstertyp {kind} braucht ein Symbol", kind=kind))
         if not kind and obj["title"] != NULL:
-            self.error(obj, 23, "Fenstertyp 0 darf keinen Titel haben (FFFF)")
+            self.error(obj, 23, tr("Fenstertyp 0 darf keinen Titel haben (FFFF)"))
         self.leads_to_text(obj, "name")
         self.leads_to_text(obj, "title")
-        self.allowed(obj, obj["icon"], LABEL_GRAPHIC, "Symbol")
+        self.allowed(obj, obj["icon"], LABEL_GRAPHIC, tr("Symbol"))
         types = WINDOW_TYPES.get(kind, ())
         for (oid,), wanted in zip(obj["refs"], types if len(types) == len(obj["refs"]) else ()):
             if oid not in self.objects or self.objects[oid].type != wanted:
-                self.error(obj, WINDOW_CODES[wanted], f"Fenstertyp {kind} verlangt hier ein {TYPES[wanted][0]}, "
-                                                      f"nicht {self.label(oid)}")
+                self.error(obj, WINDOW_CODES[wanted], tr("Fenstertyp {kind} verlangt hier ein {value}, nicht {label}", kind=kind,
+                                                         value=TYPES[wanted][0], label=self.label(oid)))
 
     def type_38(self, obj):
         for number, ranges in obj["planes"]:
             if number > 16:
-                self.error(obj, 1, f"Unicode-Ebene {number}, erlaubt ist 0 bis 16")
+                self.error(obj, 1, tr("Unicode-Ebene {number}, erlaubt ist 0 bis 16", number=number))
             for first, last in ranges:
                 if first > last:
-                    self.error(obj, 35, f"Zeichenbereich {first:04X} bis {last:04X} ist verdreht")
+                    self.error(obj, 35, tr("Zeichenbereich {first:04X} bis {last:04X} ist verdreht", first=first, last=last))
 
     def type_39(self, obj):
         if len(obj["colors"]) not in (2, 16, 256):
-            self.error(obj, 1, f"{len(obj['colors'])} Farben, erlaubt sind 2, 16 oder 256")
+            self.error(obj, 1, tr("{count} Farben, erlaubt sind 2, 16 oder 256", count=len(obj['colors'])))
 
     def type_40(self, obj):
         seen = set()
         for oid, text, font, graphic in obj["labels"]:
-            self.reference(obj, oid, "Beschriftetes Objekt")
-            self.reference(obj, text, "Text", (22,), True, 45)
-            self.reference(obj, graphic, "Grafik", null=True)
+            self.reference(obj, oid, tr("Beschriftetes Objekt"))
+            self.reference(obj, text, tr("Text"), (22,), True, 45)
+            self.reference(obj, graphic, tr("Grafik"), null=True)
             string = self.objects.get(text)
             if not (string and string.type == 22 and string["text"].startswith(b"\xff\xfe")):  # WideString: ohne Bedeutung
-                self.font_type(obj, font, f"Label zu {self.label(oid)}: ")
+                self.font_type(obj, font, tr("Label zu {label}: ", label=self.label(oid)))
             if oid in self.objects and LABELLED.get(self.objects[oid].type, 99) > self.vt:
-                self.error(obj, 4, f"{self.label(oid)} darf nicht beschriftet werden")
-            self.allowed(obj, graphic, LABEL_GRAPHIC, "Grafik")
+                self.error(obj, 4, tr("{label} darf nicht beschriftet werden", label=self.label(oid)))
+            self.allowed(obj, graphic, LABEL_GRAPHIC, tr("Grafik"))
             if oid in seen:
-                self.error(obj, 13, f"{self.label(oid)} ist doppelt beschriftet")
+                self.error(obj, 13, tr("{label} ist doppelt beschriftet", label=self.label(oid)))
             seen.add(oid)
 
     def type_41(self, obj):
         if all(32 <= b < 127 for b in obj["name"]):
-            self.warn(obj, f"NAME {obj['name']!r} sieht nach Text aus. Die Norm verlangt den binaeren 64-Bit-NAME")
+            self.warn(obj, tr("NAME {name!r} sieht nach Text aus. Die Norm verlangt den binaeren 64-Bit-NAME", name=obj['name']))
 
     type_42 = type_41
 
     def type_46(self, obj):
         if obj["format"] == 0 and not obj["data"].startswith(b"\x89PNG\r\n\x1a\n"):
-            self.warn(obj, "Die Grafik ist keine PNG-Datei und wird vermutlich nicht angezeigt")
+            self.warn(obj, tr("Die Grafik ist keine PNG-Datei und wird vermutlich nicht angezeigt"))
 
     def type_47(self, obj):
         for (code,) in obj["locales"]:
             self.language(obj, code[:2])
             if code[2:] != b"  " and not re.fullmatch(rb"[A-Za-z]{2}", code[2:]):
-                self.error(obj, 34, f"Laenderkuerzel {code[2:]!r} besteht nicht aus zwei Buchstaben")
+                self.error(obj, 34, tr("Laenderkuerzel {code!r} besteht nicht aus zwei Buchstaben", code=code[2:]))
 
 
 def validate(data: bytes, vt: int = 6, names: dict[int, str] | None = None,
@@ -602,27 +620,30 @@ def show(title: str, findings: list[Finding], pool: list[VTObject], names: dict[
     checker = Validator(pool, names=names)
     for item in findings:
         where = f"{checker.label(item.object_id)}: " if item.object_id is not None else ""
-        print(f"{item.level}: {where}{item.text}")
-    errors, warnings, hints = (sum(f.level == level for f in findings) for level in ("Fehler", "Warnung", "Hinweis"))
-    print(f"{title}: {errors} Fehler, {warnings} Warnungen" + (f", {hints} Hinweis{'e' * (hints > 1)}" if hints else ""))
+        print(f"{item.title}: {where}{item.text}")
+    errors, warnings, hints = (sum(f.level == level for f in findings) for level in LEVELS)
+    print(tr("{title}: {errors} Fehler, {warnings} Warnungen", title=title, errors=errors, warnings=warnings)
+          + (tr(", {hints} Hinweise", hints=hints) if hints > 1 else tr(", 1 Hinweis") if hints else ""))
     return errors
 
 
 def main() -> int:
     from .update import validate_update  # update.py braucht dieses Modul
 
-    parser = argparse.ArgumentParser(prog="poolmaker.validate", description="Prueft einen VT Object Pool")
+    from_command_line()
+    parser = argparse.ArgumentParser(prog="poolmaker.validate", description=tr("Prueft einen VT Object Pool"))
     parser.add_argument("iop", type=Path)
-    parser.add_argument("--update", type=Path, help="zweite .iop, die zur Laufzeit hochgeladen wird")
-    parser.add_argument("--merged", type=Path, help="den Pool nach dem Update hierhin schreiben, nur wenn er fehlerfrei ist")
+    add_option(parser)
+    parser.add_argument("--update", type=Path, help=tr("zweite .iop, die zur Laufzeit hochgeladen wird"))
+    parser.add_argument("--merged", type=Path, help=tr("den Pool nach dem Update hierhin schreiben, nur wenn er fehlerfrei ist"))
     which = parser.add_mutually_exclusive_group()
-    which.add_argument("--vt", type=int, choices=range(2, 7), default=6, help="VT-Version des Terminals (Standard: 6)")
-    which.add_argument("--terminal", type=Path, help="Datei mit den Faehigkeiten des Terminals")
+    which.add_argument("--vt", type=int, choices=range(2, 7), default=6, help=tr("VT-Version des Terminals (Standard: 6)"))
+    which.add_argument("--terminal", type=Path, help=tr("Datei mit den Faehigkeiten des Terminals"))
     args = parser.parse_args()
     if args.merged and not args.update:
-        parser.error("--merged geht nur zusammen mit --update")
+        parser.error(tr("--merged geht nur zusammen mit --update"))
     if args.merged and args.merged.resolve() in (args.iop.resolve(), args.update.resolve()):
-        parser.error("--merged wuerde eine der Eingabedateien ueberschreiben")
+        parser.error(tr("--merged wuerde eine der Eingabedateien ueberschreiben"))
     names = names_from_header(args.iop.with_name(args.iop.name + ".h"))
     if args.update:
         names |= names_from_header(args.update.with_name(args.update.name + ".h"))
@@ -630,13 +651,13 @@ def main() -> int:
         terminal = load_terminal(args.terminal) if args.terminal else None
     except (OSError, UnicodeDecodeError, TerminalError) as err:
         parser.error(str(err))
-    version = f"VT-Version {terminal.vt if terminal else args.vt}"
+    version = tr("VT-Version {value}", value=terminal.vt if terminal else args.vt)
     path = args.iop
     try:
         data = path.read_bytes()
         pool = parse(data)
         if not args.update:
-            return 1 if show(f"{len(pool)} Objekte, {version}", validate(data, args.vt, names, terminal), pool, names) else 0
+            return 1 if show(tr("{count} Objekte, {version}", count=len(pool), version=version), validate(data, args.vt, names, terminal), pool, names) else 0
         path = args.update
         update = path.read_bytes()
         changes = parse(update)
@@ -647,15 +668,15 @@ def main() -> int:
     result = parse(merged)
     known = {obj.id for obj in pool}
     replaced = len({obj.id for obj in changes} & known)
-    errors = show(f"Aktiver Pool: {len(pool)} Objekte, {version}", before, pool, names)
-    errors += show(f"Update: {replaced} Objekte ersetzt, {len(result) - len(pool)} neu, danach {len(result)} Objekte. "
-                   "Dadurch neu", after, result, names)
-    if any(f.level == "Fehler" for f in after):
-        print("Bei einem fehlerhaften Update loescht das Terminal den ganzen Pool, nicht nur das Update (C.2.6)")
+    errors = show(tr("Aktiver Pool: {count} Objekte, {version}", count=len(pool), version=version), before, pool, names)
+    errors += show(tr("Update: {replaced} Objekte ersetzt, {value} neu, danach {count} Objekte. Dadurch neu", replaced=replaced,
+                      value=len(result) - len(pool), count=len(result)), after, result, names)
+    if any(f.level == "error" for f in after):
+        print(tr("Bei einem fehlerhaften Update loescht das Terminal den ganzen Pool, nicht nur das Update (C.2.6)"))
     if args.merged and not errors:
         args.merged.write_bytes(merged)
     elif args.merged:
-        print(f"{args.merged} wurde wegen der Fehler nicht geschrieben")
+        print(tr("{merged} wurde wegen der Fehler nicht geschrieben", merged=args.merged))
     return 1 if errors else 0
 
 

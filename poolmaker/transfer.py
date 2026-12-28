@@ -15,6 +15,7 @@ from .copying import MACRO, SHARED, VARIABLES, Root, _kinds, _numbers, _put, nam
 from .edit import replace_values
 from .fields import EditError
 from .iop import serialize
+from .language import tr
 from .macros import COMMAND_TABLE, _id, _key
 from .objects import MASKS, check_parent, free_id, free_key_code
 from .project import PROXY_BASE, mask_file
@@ -124,9 +125,9 @@ def plan(origin, document, roots: list[Root], choice: dict[int, bool] | None = N
     choice = choice or {}
     for oid, *_ in roots:
         if oid not in origin.objects:
-            raise EditError("Das kopierte Objekt gibt es nicht mehr")
+            raise EditError(tr("Das kopierte Objekt gibt es nicht mehr"))
         if origin.sources[oid].cls in MASKS - masks.KINDS.keys():
-            raise EditError(f"{origin.name(oid)} lässt sich nicht kopieren")
+            raise EditError(tr("{name} lässt sich nicht kopieren", name=origin.name(oid)))
     result, chosen = Plan(roots), {oid for oid, *_ in roots}
     new, outside, todo = dict.fromkeys(chosen), {}, [oid for oid, *_ in roots]
     known = {i: j for i, a in origin.objects.items() for j, b in document.objects.items() if a.type == b.type == 0}
@@ -197,7 +198,7 @@ def plan(origin, document, roots: list[Root], choice: dict[int, bool] | None = N
             break
     result.new, result.known, result.missing = list(new), known, missing
     if _color_tables(origin) != _color_tables(document):
-        result.notes.append("Die Projekte haben verschiedene Farbtabellen, darum können Farben hier anders aussehen")
+        result.notes.append(tr("Die Projekte haben verschiedene Farbtabellen, darum können Farben hier anders aussehen"))
     return result
 
 
@@ -264,7 +265,7 @@ def files_of(origin, path) -> bytes:
     try:
         return origin.files.get(path) or path.read_bytes()
     except OSError as err:
-        raise EditError(f"{path.name} im anderen Projekt ist nicht lesbar: {err}") from err
+        raise EditError(tr("{name} im anderen Projekt ist nicht lesbar: {err}", name=path.name, err=err)) from err
 
 
 def _picture(origin, document, files: dict, src, xml: str) -> str:
@@ -292,7 +293,8 @@ def paste(origin, document, copied: Plan, parent: int | None, x=0, y=0) -> tuple
         for child in origin.children(oid):
             allowed = CHILDREN.get(kind, {}).get(origin.objects[child].type, 0) if kind != 27 else 0
             if allowed > document.vt >= 0 and allowed <= origin.vt:
-                raise EditError(f"{origin.name(child)} in {origin.name(oid)} gibt es erst ab VT-Version {allowed}, dieses Projekt ist für Version {document.vt}")
+                raise EditError(tr("{name} in {name2} gibt es erst ab VT-Version {allowed}, dieses Projekt ist für Version {vt}",
+                                   name=origin.name(child), name2=origin.name(oid), allowed=allowed, vt=document.vt))
     if parent is not None:
         for oid, *_ in copied.roots:
             check_parent(document, parent, _kinds(origin, oid))
@@ -336,14 +338,14 @@ def paste(origin, document, copied: Plan, parent: int | None, x=0, y=0) -> tuple
 def problems(origin, document, copied: Plan, ids: dict[int, int], before: list) -> list[str]:
     """Neue Fehler an Objekten, die im anderen Projekt in Ordnung waren. before: Meldungen vor dem Einfuegen.
     Makros mit fehlendem Ziel zaehlen nicht, die sieht und ergaenzt der Benutzer."""
-    wrong = {f.object_id for f in validate(serialize(origin.pool), origin.vt, origin.names) if f.level == "Fehler"}
+    wrong = {f.object_id for f in validate(serialize(origin.pool), origin.vt, origin.names) if f.level == "error"}
     open_macros = {oid for oid in copied.new if origin.objects[oid].type == MACRO
                    and any(target in copied.missing for target, _ in _macro_refs(origin, oid))}
     excused = {ids[oid] for oid in copied.new if oid in wrong | open_macros}
-    old = Counter(f.text for f in before if f.level == "Fehler")
+    old = Counter(f.text for f in before if f.level == "error")
     fresh = []
     for item in validate(serialize(document.pool), document.vt, document.names):
-        if item.level == "Fehler" and item.object_id not in excused:
+        if item.level == "error" and item.object_id not in excused:
             if old[item.text] > 0:
                 old[item.text] -= 1
             else:

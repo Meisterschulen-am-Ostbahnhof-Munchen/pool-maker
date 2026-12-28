@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .language import tr
 from .render import PLACES
 from .terminal import Terminal, load_terminal
 
@@ -50,18 +51,20 @@ class Settings:
     def __post_init__(self):
         for name, value, high in (("real", self.real, 64), ("virtual", self.virtual, 64), ("per_line", self.per_line, 64)):
             if type(value) is not int or not 1 <= value <= high:
-                raise SettingsError(f"{NAME}, [softkeys]: {name} = {value!r}, erlaubt ist 1 bis {high}")
+                raise SettingsError(tr("{name}, [softkeys]: {name2} = {value!r}, erlaubt ist 1 bis {high}", name=NAME, name2=name, value=value,
+                                       high=high))
         if self.virtual < 6:
-            raise SettingsError(f"{NAME}, [softkeys]: virtual = {self.virtual}, erlaubt ist 6 bis 64")
+            raise SettingsError(tr("{name}, [softkeys]: virtual = {virtual}, erlaubt ist 6 bis 64", name=NAME, virtual=self.virtual))
         if self.real > self.virtual:
-            raise SettingsError(f"{NAME}, [softkeys]: {self.real} reale, aber nur {self.virtual} virtuelle Softkeys")
+            raise SettingsError(tr("{name}, [softkeys]: {real} reale, aber nur {virtual} virtuelle Softkeys", name=NAME, real=self.real,
+                                   virtual=self.virtual))
         if type(self.navigation) is not int or not 0 <= self.navigation <= 2 or self.navigation >= self.real:
-            raise SettingsError(f"{NAME}, [softkeys]: navigation = {self.navigation!r}, erlaubt ist 0 bis 2 "
-                                "und weniger als reale Softkeys")
+            raise SettingsError(tr("{name}, [softkeys]: navigation = {navigation!r}, erlaubt ist 0 bis 2 und weniger als reale Softkeys", name=NAME,
+                                   navigation=self.navigation))
         if self.place not in PLACES:
-            raise SettingsError(f"{NAME}, [softkeys]: place = {self.place!r}, erlaubt ist {', '.join(PLACES)}")
+            raise SettingsError(tr("{name}, [softkeys]: place = {place!r}, erlaubt ist {join}", name=NAME, place=self.place, join=', '.join(PLACES)))
         if not isinstance(self.terminal, str):
-            raise SettingsError(f"{NAME}, [terminal]: file muss ein Pfad in Anfuehrungszeichen sein")
+            raise SettingsError(tr("{name}, [terminal]: file muss ein Pfad in Anfuehrungszeichen sein", name=NAME))
 
     def load_terminal(self, folder: Path) -> Terminal | None:
         return load_terminal(folder / self.terminal) if self.terminal else None
@@ -89,7 +92,7 @@ def _tables(text: str) -> dict:
     try:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as err:
-        raise SettingsError(f"{NAME} ist nicht lesbar: {err}") from err
+        raise SettingsError(tr("{name} ist nicht lesbar: {err}", name=NAME, err=err)) from err
 
 
 def load_settings(folder: Path) -> Settings:
@@ -99,13 +102,13 @@ def load_settings(folder: Path) -> Settings:
     try:
         data = _tables(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as err:
-        raise SettingsError(f"{NAME} ist nicht lesbar: {err}") from err
+        raise SettingsError(tr("{name} ist nicht lesbar: {err}", name=NAME, err=err)) from err
     keys, terminal = data.get("softkeys", {}), data.get("terminal", {})
     if not isinstance(keys, dict) or not isinstance(terminal, dict):
-        raise SettingsError(f"{NAME}: [softkeys] und [terminal] muessen Abschnitte sein")
+        raise SettingsError(tr("{name}: [softkeys] und [terminal] muessen Abschnitte sein", name=NAME))
     wrong = [*(set(keys) - {"real", "navigation", "virtual", "place", "per_line"}), *(set(terminal) - {"file"})]
     if wrong:
-        raise SettingsError(f"{NAME}: \"{wrong[0]}\" ist unbekannt")
+        raise SettingsError(tr("{name}: \"{wrong}\" ist unbekannt", name=NAME, wrong=wrong[0]))
     return replace(base, **keys, **({"terminal": terminal["file"]} if "file" in terminal else {}))
 
 
@@ -129,5 +132,5 @@ def save_settings(folder: Path, settings: Settings) -> None:
     text = newline.join(([rest, ""] if rest else []) + [line for block in blocks for line in (*block, "")])
     new, own_keys = _tables(text), ("softkeys", "terminal")
     if {k: v for k, v in new.items() if k not in own_keys} != {k: v for k, v in old.items() if k not in own_keys}:
-        raise SettingsError(f"{NAME} hat einen ungewohnten Aufbau und wurde nicht geaendert")
+        raise SettingsError(tr("{name} hat einen ungewohnten Aufbau und wurde nicht geaendert", name=NAME))
     path.write_bytes(text.encode("utf-8"))

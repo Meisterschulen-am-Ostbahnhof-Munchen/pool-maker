@@ -1,47 +1,56 @@
 # Pool Maker
 
-<img width="1402" height="892" alt="image" src="docs/Screenshot.png" />
+[Deutsch](README.de.md)
 
+Pool Maker creates, checks and edits object pools for ISOBUS terminals (Virtual Terminal, ISO 11783-6).
 
-Pool Maker erzeugt, prüft und bearbeitet Object Pools für ISOBUS-Terminals (Virtual Terminal, ISO 11783-6).
+[![The Pool Maker window: object tree, mask, properties and messages](docs/Screenshot.en.png)](docs/Screenshot.en.png)
 
-- **Bauen:** aus einem Projekt (`.jvp`, `.jop`, `.jvi`) wird ein Object Pool (`.iop`) mit Kopfdatei (`.iop.h`),
-  auf Wunsch auch Konstanten für 4diac (`.gcf`).
-- **Prüfen:** Der Validator liest jede `.iop` und meldet Fehler im Klartext, auch gegen die Fähigkeiten eines
-  bestimmten Terminals oder zusammen mit einem Update zur Laufzeit.
-- **Bearbeiten:** Die Oberfläche zeigt Masken und Softkeys wie auf dem Terminal. Objekte, Masken, Makros und Bilder
-  lassen sich anlegen, ändern, verschieben und kopieren.
+- **Build:** turns a project (`.jvp`, `.jop`, `.jvi`) into an object pool (`.iop`) with a header file (`.iop.h`),
+  optionally also constants for 4diac (`.gcf`).
+- **Check:** the validator reads any `.iop` and reports errors in plain language, also against the capabilities of a
+  particular terminal or together with an update at runtime.
+- **Edit:** the user interface shows masks and soft keys as on the terminal. Objects, masks, macros and pictures can be
+  created, changed, moved and copied.
 
-Unterstützt werden Projekte für VT-Version 3 bis 6, der Validator prüft Version 2 bis 6.
+The user interface and all messages are available in German and English.
 
-Pool Maker ist ein unabhängiges Projekt und kein Produkt eines Herstellers.
+Projects for VT version 3 to 6 are supported, the validator checks versions 2 to 6.
 
-## Einrichten
+Pool Maker is an independent project and not a product of any manufacturer.
 
-Nötig ist Python ab 3.11. Entwickelt und geprüft wird unter Windows 11 mit Python 3.13.
+## Setup
+
+Python 3.11 or later is required. Pool Maker is developed and tested on Windows 11 with Python 3.13.
+
+Double-click `PoolMaker.bat`. On the first start it sets up the Python environment in the `.venv` folder and downloads
+the required packages, which takes a few minutes. By hand:
 
     python -m venv .venv
     .venv\Scripts\pip install -r requirements.txt
 
-Unter Linux richtet sich `PoolMaker.sh` beim ersten Start selbst ein (Internet nötig). Einmal im Terminal
+On Linux, `PoolMaker.sh` sets itself up on the first start (internet connection required). Run this once in a terminal
 
     ./PoolMaker.sh --menue
 
-legt Pool Maker ins Anwendungsmenü. Danach genügt ein Klick. Wird der Ordner verschoben, den Befehl wiederholen.
+to add Pool Maker to the application menu. After that, one click is enough. Repeat the command if you move the folder.
 
-## Benutzen
+## Usage
 
-    PoolMaker.bat [Projekt.jvp]                                 Oberfläche
-    ./PoolMaker.sh [Projekt.jvp]                                Oberfläche unter Linux
-    .venv\Scripts\python -m poolmaker Projekt.jvp -o Pool.iop   bauen
-    .venv\Scripts\python -m poolmaker.validate Pool.iop         prüfen
+    PoolMaker.bat [Project.jvp]                                 user interface
+    ./PoolMaker.sh [Project.jvp]                                user interface on Linux
+    .venv\Scripts\python -m poolmaker Project.jvp -o Pool.iop   build
+    .venv\Scripts\python -m poolmaker.validate Pool.iop         check
 
-Enthält der Pool Fehler, wird nichts geschrieben. Ein Beispiel zum Ausprobieren erzeugt
+If the pool contains errors, nothing is written. To create an example to try out, run
 
-    .venv\Scripts\python tests/example.py beispiele
+    .venv\Scripts\python tests/example.py examples
 
-Ein neues, leeres Projekt kann die Oberfläche noch nicht anlegen. Die Maße von Maske und Softkeys kommen aus der
-`JVER.xml` neben dem Projekt. Fehlt sie, gehören sie in die `poolmaker.toml` daneben:
+Messages appear in the Windows language, `--lang de` or `--lang en` overrides it. In the user interface the language is
+switched under *View > Sprache / Language*.
+
+The user interface cannot create a new, empty project yet. The dimensions of mask and soft keys come from the
+`JVER.xml` next to the project. If it is missing, they belong in the `poolmaker.toml` there:
 
     [display]
     mask_width = 480
@@ -49,32 +58,33 @@ Ein neues, leeres Projekt kann die Oberfläche noch nicht anlegen. Die Maße von
     key_width = 80
     key_height = 80
 
-Mehr dazu: [Oberfläche](docs/oberflaeche.md), [Kopieren](docs/kopieren.md), [Validator](docs/validator.md).
+More: [user interface](docs/oberflaeche.en.md), [copying](docs/kopieren.en.md), [validator](docs/validator.en.md).
 
-## Ausgabe für 4diac
+## Output for 4diac
 
-In die `poolmaker.toml` neben dem Projekt gehört ein Abschnitt je Zielordner:
+The `poolmaker.toml` next to the project takes one section per target folder:
 
     [[4diac]]
-    folder = "../4diac/const"       # relativ zur poolmaker.toml
-    name = "MeinPool"
+    folder = "../4diac/const"       # relative to poolmaker.toml
+    name = "MyPool"
     package = "const::pool"
 
-Beim Bauen entstehen dort die `.gcf`. Einzelheiten stehen am Anfang von `poolmaker/gcf.py`.
+The build creates the `.gcf` files there. Details are at the beginning of `poolmaker/gcf.py` (in German).
 
-## Grenzen
+## Limits
 
-- Der Validator ersetzt keine Zertifizierung. Den Pool vor dem Einsatz am echten Terminal prüfen.
-- Die Norm liegt nicht bei. Genannt werden nur Klausel- und Tabellennummern aus ISO 11783-6:2018.
-- Was sich noch nicht anlegen lässt, steht am Ende von [docs/oberflaeche.md](docs/oberflaeche.md).
+- The validator is no substitute for certification. Test the pool on the real terminal before use.
+- The standard is not included. Only clause and table numbers from ISO 11783-6:2018 are mentioned.
+- What cannot be created yet is listed at the end of [docs/oberflaeche.en.md](docs/oberflaeche.en.md).
 
-## Fehler melden
+## Contributing and reporting errors
 
-Fehler in Pool Maker bitte als Issue melden, möglichst mit einem kleinen Projekt, das den Fehler zeigt. Fehler in anderen
-Programmen gehören zu deren Hersteller, nicht hierher.
+Please report errors in Pool Maker as an issue, in German or English, if possible with a small project that shows the
+error. Errors in other programs belong to their manufacturer, not here. Report security problems privately, see
+[SECURITY.md](SECURITY.md). Comments in the code are in German.
 
-## Lizenz
+## License
 
-EPL-2.0, mit GPL-2.0 oder neuer als Secondary License, siehe [LICENSE](LICENSE) und [NOTICE.md](NOTICE.md).
+EPL-2.0, with GPL-2.0 or later as Secondary License, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 
 Copyright (c) 2026 Franz Höpfinger, Meisterschulen am Ostbahnhof, München
