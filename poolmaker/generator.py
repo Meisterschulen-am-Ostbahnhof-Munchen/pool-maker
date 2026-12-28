@@ -341,7 +341,7 @@ class Generator:
     def _command(command: int, sub: int, params: dict) -> bytes:
         """Ein Kommando: Felder laut Tabelle, mit FF auf mindestens 8 Bytes aufgefuellt."""
         def number(key):
-            return int(re.match(r"\s*(-?\d+)(?= - |:|\s*$)", params[key])[1])  # auch "1000 - DataMask_1000" und "1:bottom left -> top right"
+            return int(re.split(" - |:", params[key])[0])  # auch "1000 - DataMask_1000" und "1:bottom left -> top right"
 
         def field(kind, key):
             if kind == "text":
