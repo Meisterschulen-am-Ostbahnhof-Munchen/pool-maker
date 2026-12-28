@@ -36,6 +36,7 @@ from .validate import NULL
 
 ID = Qt.ItemDataRole.UserRole
 ROW = ID + 1  # Zeile aus document.rows
+ICON = Path(__file__).with_name("icon.ico")
 LEVEL_COLORS = {"error": "#c62828", "warning": "#b26a00", "hint": "#1565c0"}
 
 
@@ -1930,10 +1931,20 @@ def qt_texts(app):
         app.installTranslator(translator)
 
 
+def set_icon(app: QApplication):
+    """Eigenes Symbol in Titelleiste und Taskleiste, unter Linux kommt es aus dem Menueeintrag."""
+    if sys.platform == "win32":
+        import ctypes
+        # Ohne eigene Kennung zeigt die Taskleiste das Symbol von pythonw.exe
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PoolMaker")
+        app.setWindowIcon(QIcon(str(ICON)))
+
+
 def main() -> int:
     # Zuordnung zum Menueeintrag unter Linux, muss vor QApplication stehen: Qt meldet sich dort damit an
     QApplication.setDesktopFileName("poolmaker")
     app = QApplication(sys.argv)
+    set_icon(app)
     chosen = QSettings("Pool Maker", "Pool Maker").value("language", "")
     language.use(chosen if chosen in language.LANGUAGES else language.system())
     qt_texts(app)

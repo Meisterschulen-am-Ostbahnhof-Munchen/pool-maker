@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from PySide6.QtCore import QEvent, QPointF, QSettings, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QMouseEvent  # noqa: E402
+from PySide6.QtGui import QIcon, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -53,6 +53,7 @@ reports = []
 window.report = lambda title, text: reports.append(text)
 window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 window.show()
+check("Programmsymbol", {16, 32, 256} <= {size.width() for size in QIcon(str(gui.ICON)).availableSizes()})
 
 
 def picture(name):
