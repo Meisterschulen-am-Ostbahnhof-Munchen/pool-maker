@@ -1,6 +1,6 @@
 # Pool Maker
 
-<img width="1402" height="892" alt="image" src="https://github.com/user-attachments/assets/b758bb8a-b4c8-4090-af1f-799d0b7d4ac2" />
+<img width="1402" height="892" alt="image" src="docs/Screenshot.png" />
 
 
 Pool Maker erzeugt, prüft und bearbeitet Object Pools für ISOBUS-Terminals (Virtual Terminal, ISO 11783-6).
