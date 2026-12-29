@@ -23,7 +23,8 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 .venv/Scripts/python tests/check_language.py [--fehlend]             # Übersetzung vollständig, Umschalten im Fenster
 .venv/Scripts/python tests/check_edit.py --nur one_project refused   # einzelne Prüfungen, sonst alle
 .venv/Scripts/python tests/check_gui.py [--bilder out/gui]           # Fenster unsichtbar bedienen
-.venv/Scripts/python tools/make_sbom.py [--check]                     # SBOM, nach jeder Änderung an requirements.txt
+.venv/Scripts/python tools/make_sbom.py [--check]                     # SBOM, nach jeder Änderung an requirements.txt oder der Version
+.venv/Scripts/python tools/make_tag.py [--check]                      # Tag der Version setzen, lädt nichts hoch
 ```
 
 - `--nur` nimmt die Namen der Funktionen in `check_edit.py` (Liste der `jobs` am Dateiende). Das Skript nutzt schon zwei Drittel der Kerne, also nicht mehrere Läufe davon gleichzeitig starten.
@@ -43,6 +44,8 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 **Sprachen:** Im Code steht der deutsche Text, `tr("{count} Objekte", count=3)` sucht ihn in `english.py`. Feste Tabellen bleiben deutsch und werden erst beim Anzeigen übersetzt (`label`/`title` sind Properties). Arten von Verweisen (`document.links`) sind `Word`, das Programm vergleicht ihren deutschen Text, angezeigt wird `shown(word)`. Ausgaben und `poolmaker.toml` hängen nie von der Sprache ab. Jeder neue sichtbare Text braucht einen Eintrag in `english.py`, `tests/check_language.py` meldet fehlende. Ohne `language.use` gilt Deutsch, darauf verlassen sich die Tests.
 
 `render.py` zeichnet mit Pillow, `gui.py` enthält nur das Fenster und ruft `Document`.
+
+**Version:** Die Nummer steht nur in `poolmaker/__init__.py`, Fenstertitel, `--version`, SBOM und Tag kommen daher. In die Ausgaben (`.iop`, `.iop.h`, `.gcf`) kommt sie nicht. 0.x.0 bei neuen Funktionen, 0.x.y nur bei Fehlerbehebungen. Ablauf: Nummer ohne `-dev` eintragen, SBOM neu, alle Prüfungen, pushen, `tools/make_tag.py`, danach die nächste Nummer mit `-dev`. Ein veröffentlichter Tag wird nie verschoben.
 
 ## Eigenheiten des Projektformats
 

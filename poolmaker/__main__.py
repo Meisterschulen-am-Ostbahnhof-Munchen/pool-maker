@@ -8,6 +8,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+from . import __version__
 from .gcf import build_gcf, check_settings
 from .generator import Generator
 from .header import build_header
@@ -20,6 +21,7 @@ from .validate import Validator
 from_command_line()
 parser = argparse.ArgumentParser(prog="poolmaker")
 add_option(parser)
+parser.add_argument("--version", action="version", version=f"Pool Maker {__version__}", help=tr("Versionsnummer anzeigen"))
 parser.add_argument("jvp", type=Path)
 parser.add_argument("-o", "--output", type=Path, required=True)
 args = parser.parse_args()

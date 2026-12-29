@@ -18,7 +18,7 @@ from PySide6.QtGui import QIcon, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from poolmaker import copying, gui, macros, objects  # noqa: E402
+from poolmaker import __version__, copying, gui, macros, objects  # noqa: E402
 from poolmaker.gui import ID, ColorDialog, CopyDialog, SeriesDialog, SettingsDialog, Window, qt_texts  # noqa: E402
 from poolmaker.iop import serialize  # noqa: E402
 from poolmaker.render import BACK, NEXT  # noqa: E402
@@ -272,6 +272,7 @@ window.select(button)
 enter("Breite", "120")
 check("Breite geaendert und gezeichnet", value("Breite") == "120" and window.document.objects[button]["width"] == 120
       and next(a for a in window.canvas.areas if a.path[-1] == button).width == 120)
+check("Version im Titel", window.windowTitle().endswith(f" - Pool Maker {__version__}"))
 check("Stern im Titel, Auswahl bleibt", window.windowTitle().startswith("*") and window.selected == button
       and window.tree.currentItem().data(0, ID) == button)
 check("Platte noch unveraendert", jop.read_bytes() == original)

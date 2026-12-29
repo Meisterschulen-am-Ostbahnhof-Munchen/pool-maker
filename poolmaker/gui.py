@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QPushButton, QSpinBox, QStyledItemDelegate, QTableView, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QToolTip, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import copying, masks, pictures, transfer
+from . import __version__, copying, masks, pictures, transfer
 from .document import Document, DocumentError, Row
 from .edit import EditError
 from .fields import PLACE, PLACED, options
@@ -767,7 +767,7 @@ class Window(QMainWindow):
         self.settings = QSettings("Pool Maker", "Pool Maker")
         self.document: Document | None = None
         self.mask = self.selected = None
-        self.setWindowTitle("Pool Maker")
+        self.setWindowTitle(f"Pool Maker {__version__}")
         self.resize(1400, 860)
         self._build_center()
         self._build_docks()
@@ -1576,7 +1576,8 @@ class Window(QMainWindow):
         self.paste.setEnabled(document.is_project and self.clip is not None)
         self.again.setEnabled(document.is_project and self.clip is not None and self.clip[1] is not None and not self._foreign())
         star = "*" if document.dirty else ""
-        self.setWindowTitle(tr("{star}{name} / {name2} - Pool Maker", star=star, name=document.path.parent.parent.name, name2=document.path.name))
+        self.setWindowTitle(tr("{star}{name} / {name2} - Pool Maker {version}", star=star, name=document.path.parent.parent.name,
+                               name2=document.path.name, version=__version__))
         for item, steps, word in ((self.undo, document.undo_steps, tr("&Rückgängig")), (self.redo, document.redo_steps, tr("&Wiederholen"))):
             item.setEnabled(bool(steps))
             item.setText(f"{word}: {steps[-1][0]}" if steps else word)

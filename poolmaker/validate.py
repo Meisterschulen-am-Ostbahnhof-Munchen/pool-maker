@@ -17,6 +17,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import __version__
 from .iop import SINCE, TYPES, PoolError, VTObject, parse
 from .language import add_option, from_command_line, tr
 from .relations import (CHILDREN, COMMANDS, CONTAINER, EVENTS, GRAPHICS_REFS, LABEL_GRAPHIC, LABELLED, MACRO, POINTER,
@@ -638,6 +639,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="poolmaker.validate", description=tr("Prueft einen VT Object Pool"))
     parser.add_argument("iop", type=Path)
     add_option(parser)
+    parser.add_argument("--version", action="version", version=f"Pool Maker {__version__}", help=tr("Versionsnummer anzeigen"))
     parser.add_argument("--update", type=Path, help=tr("zweite .iop, die zur Laufzeit hochgeladen wird"))
     parser.add_argument("--merged", type=Path, help=tr("den Pool nach dem Update hierhin schreiben, nur wenn er fehlerfrei ist"))
     which = parser.add_mutually_exclusive_group()

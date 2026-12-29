@@ -3,7 +3,7 @@
     python tools/make_sbom.py            schreiben
     python tools/make_sbom.py --check    nur pruefen, ob die Datei noch stimmt (Exitcode 1, wenn nicht)
 
-Nach jeder Aenderung an requirements.txt neu erzeugen, die Pakete muessen in genau diesen Versionen installiert sein.
+Nach jeder Aenderung an requirements.txt oder an der Version in poolmaker/__init__.py neu erzeugen, die Pakete muessen in genau diesen Versionen installiert sein.
 Ohne Zeitstempel und Seriennummer, damit sich die Datei nur aendert, wenn sich der Inhalt aendert.
 """
 import json
@@ -15,6 +15,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "sbom.cdx.json"
 NOT_BUNDLED = {"libimagequant"}  # nennt Pillow, steckt aber nicht in den fertigen Paketen
+
+
+def program_version() -> str:
+    return re.search(r'^__version__ = "([^"]+)"', (ROOT / "poolmaker/__init__.py").read_text("utf-8"), re.M)[1]
 
 
 def purl(name: str, version: str) -> str:
@@ -63,6 +67,7 @@ def build() -> str:
         "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json", "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
         "metadata": {"component": {
             "type": "application", "bom-ref": "pool-maker", "supplier": {"name": "Meisterschulen am Ostbahnhof, München"}, "name": "Pool Maker",
+            "version": program_version(),
             "licenses": [{"expression": "EPL-2.0 OR GPL-2.0-or-later"}],
             "externalReferences": [{"type": "vcs", "url": "https://github.com/Meisterschulen-am-Ostbahnhof-Munchen/pool-maker"}]}},
         "components": [components[ref] for ref in sorted(components)],

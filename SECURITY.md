@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-There are no numbered releases yet. Security fixes go into the current state of the `main` branch.
+Security fixes go into the `main` branch and the next numbered version. Older versions are not updated.
 
 ## Reporting a Vulnerability
 
@@ -10,7 +10,7 @@ Please do not open a public issue. Use **Report a vulnerability** on the
 [Security tab](../../security/advisories/new) of this repository. The report is only visible to the maintainers.
 German and English are both fine.
 
-Helpful details: the version (commit) used, the steps, and if possible a small file that shows the problem. Typical
+Helpful details: the version used (shown in the window title, or `python -m poolmaker --version`), the steps, and if possible a small file that shows the problem. Typical
 cases are project, picture or `.iop` files from others that make Pool Maker execute code or write files outside the
 project folder.
 
