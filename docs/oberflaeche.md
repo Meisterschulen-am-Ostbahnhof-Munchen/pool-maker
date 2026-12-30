@@ -32,7 +32,8 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
   auf jeder Seite dieselben: 12 reale, davon 2 zum Blättern, 13 Tasten = 10 + 3. Ist in eine Richtung Schluss, ist die
   Taste grau. Wie viele Tasten ein Terminal dafür belegt (0, 1 oder 2), legt der Hersteller fest, Vorgabe ist 2.
 - Object Pointer ohne Ziel zeigt der Editor, die Vorschau nicht: in der Maske als kleinen Kreis mit Strich, als Softkey
-  mit einem grauen Rahmen. Sie lassen sich anklicken, verschieben und löschen, auch wenn derselbe mehrfach vorkommt.
+  mit einem grauen Rahmen. Sie lassen sich anklicken und löschen, auch wenn derselbe mehrfach vorkommt, in
+  der Maske auch verschieben.
 - Die Farbe der Soft Key Mask füllt den ganzen Tastenbereich. Ein Klick auf eine freie Stelle wählt die Soft Key Mask.
 - Leere Plätze zählen immer mit, auch am Ende und beim Blättern in der Vorschau. Dieselbe Soft Key Mask behält beim Maskenwechsel ihre Seite.
 

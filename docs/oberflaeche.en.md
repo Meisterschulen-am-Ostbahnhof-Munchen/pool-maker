@@ -32,7 +32,8 @@ entry, the layout from `JVER.xml` applies.
   positions, the same ones on every page: 12 physical keys, 2 of them for paging, 13 keys = 10 + 3. At either end, the
   key is greyed out. How many keys a terminal uses for this (0, 1 or 2) is up to the manufacturer, the default is 2.
 - The editor shows Object Pointers without a target, the preview does not: in the mask as a small circle with a line, as
-  a soft key with a grey frame. They can be clicked, moved and deleted, even if the same one is used more than once.
+  a soft key with a grey frame. They can be clicked and deleted, even if the same one is used more than once.
+  In the mask they can also be moved.
 - The colour of the Soft Key Mask fills the whole key area. A click on a free spot selects the Soft Key Mask.
 - Empty positions always count, also at the end and for paging in the preview. The same Soft Key Mask keeps its page when the mask changes.
 
