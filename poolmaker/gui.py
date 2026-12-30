@@ -74,6 +74,7 @@ class Canvas(QGraphicsView):
         self.group = []     # Stellen der Mehrfachauswahl, sonst leer
         self.start = None   # Punkt, an dem die Maus gedrueckt wurde
         self.drag, self.ghosts, self.band, self.late_pick, self.pixmap = [], [], None, None, None
+        self.below = []     # Stellen unter dem letzten Klick
 
     def show_image(self, image, areas):
         self.clear(keep=True)
@@ -91,7 +92,7 @@ class Canvas(QGraphicsView):
 
     @staticmethod
     def spot(area):
-        return area and (area.path, area.parent, area.slot)
+        return area and (area.path, area.parent, area.slot, area.key)
 
     def select(self, oid):
         self.selected, self.group = oid, []
@@ -149,7 +150,7 @@ class Canvas(QGraphicsView):
         if self.placing:
             self.placed.emit(at.x(), at.y())
             return None
-        hits = self.hits(at.x(), at.y())
+        hits = self.below = self.hits(at.x(), at.y())
         self.drag, self.late_pick, self.start, self.band = [], None, at, None
         more = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier) and self.movable
         if more and hits and hits[-1].parent is not None:
@@ -222,7 +223,9 @@ class Canvas(QGraphicsView):
                 self.picked.emit(drag[0].path[-1])
             self.moved.emit(drag, dx, dy, False)
         elif not dragged and pick is not None:
-            self.active = next((a for a in reversed(self.areas) if a.path[-1] == pick and a.path == self.path[:len(a.path)]), None)
+            self.active = next((a for a in reversed(self.below) if a.path[-1] == pick and a.path == self.path[:len(a.path)]), None)
+            if pick == self.selected and not self.group:  # andere Stelle desselben Objekts: der Rahmen geht mit
+                self._mark()
             self.picked.emit(pick)
         return None
 
@@ -312,7 +315,7 @@ class Preview(QWidget):
         self.pages, size = key_pages(len(usable), settings.real, settings.navigation)
         self.page = min(max(self.page, 0), self.pages - 1)
         shown = usable[self.page * size:(self.page + 1) * size]
-        image = renderer.screen(self.mask, shown, settings.place, settings.per_line, slots=settings.real,
+        image = renderer.screen(self.mask, shown, settings.place, settings.per_line, slots=settings.real, first=self.page * size,
                                 navigation=navigation_keys(self.page, self.pages, settings.real, settings.navigation))
         self.canvas.show_image(image, renderer.areas)
         self.back.setEnabled(self.page > 0)
@@ -831,7 +834,7 @@ class Window(QMainWindow):
         self.canvas.moved.connect(self.move)
         self.canvas.picked_many.connect(self.select_many)
         self.canvas.placed.connect(self._place)
-        self.preview.picked.connect(self.select)
+        self.preview.picked.connect(self._picked_in_preview)
         self.search.textChanged.connect(self.proxy.setFilterFixedString)
         self.table.selectionModel().currentRowChanged.connect(
             lambda index, _: index.isValid() and self.select(index.siblingAtColumn(0).data(ID)))
@@ -1118,6 +1121,10 @@ class Window(QMainWindow):
         """Gezeichnete Objekte kommen dorthin, wo als Naechstes geklickt wird, alles andere sofort."""
         self._finish_input()
         wait = key in DRAWN or key == "CImage"
+        chosen = self.document.objects.get(self.selected) if self.document and key == "CPointer" else None
+        if chosen and chosen.type in (4, 35):  # in der gewaehlten Soft Key Mask gibt es keine Stelle zu bestimmen
+            self._insert(key, chosen.id)
+            return
         self.adding = key if wait else None
         self.canvas.placing = wait
         self.canvas.viewport().setCursor(Qt.CursorShape.CrossCursor if wait else Qt.CursorShape.ArrowCursor)
@@ -1196,6 +1203,9 @@ class Window(QMainWindow):
         document, kind = self.document, self._kind(self.adding)
         for area in reversed(self.canvas.hits(x, y)):
             parent = document.objects.get(area.path[-1])
+            if parent and parent.type == 4 and accepts(document, parent.id, kind):
+                self._insert(self.adding, parent.id)
+                return
             if parent and parent.type in PLACED and accepts(document, parent.id, kind):
                 edge = 4 if parent.type == 6 and not parent["options"] & 32 else 0
                 self._insert(self.adding, parent.id, int(x) - area.x - edge, int(y) - area.y - edge)
@@ -1384,6 +1394,8 @@ class Window(QMainWindow):
         mouse = self._mouse()
         for area in reversed(self.canvas.hits(*mouse)) if mouse else ():
             parent = document.objects.get(area.path[-1])
+            if parent and parent.type == 4 and copying.fits(document, parent.id, roots, origin):
+                return parent.id, 0, 0
             if parent and parent.type in PLACED and not inside & set(area.path) and copying.fits(document, parent.id, roots, origin):
                 edge = 4 if parent.type == 6 and not parent["options"] & 32 else 0
                 return parent.id, int(mouse[0]) - area.x - edge, int(mouse[1]) - area.y - edge
@@ -1471,6 +1483,8 @@ class Window(QMainWindow):
         area = canvas.active
         if area and area.path[-1] == self.selected and area.parent is not None:
             return [(area.parent, area.slot)]
+        if area and area.path[-1] == self.selected and area.key is not None:
+            return [area.key]
         found = [(parent, slot) for parent, slot, *_ in document.places(self.selected)]
         shown = document.objects[self.mask].values.get("soft_key_mask", NULL) if self.mask is not None else NULL
         keys = [(obj.id, slot) for obj in document.pool if obj.type == 4
@@ -1838,6 +1852,13 @@ class Window(QMainWindow):
                                     self.document.settings.place, self.document.settings.per_line, mark_empty=True)
             self.canvas.show_image(image, renderer.areas)
         self.preview.refresh()
+
+    def _picked_in_preview(self, oid):
+        """Die angeklickte Stelle gilt auch in der Maskenansicht, dort setzt Entf an."""
+        spot = Canvas.spot(self.preview.canvas.active)
+        self.select(oid)
+        self.canvas.active = next((area for area in self.canvas.areas if Canvas.spot(area) == spot), self.canvas.active)
+        self.canvas._mark()
 
     def select(self, oid: int):
         document = self.document

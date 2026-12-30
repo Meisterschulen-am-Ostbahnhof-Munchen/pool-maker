@@ -34,6 +34,10 @@ class Area:
     height: int
     parent: int | None = None  # Objekt, in dessen Kinderliste die Lage steht
     slot: int = 0              # Platz in dieser Liste
+    key: tuple[int, int] | None = None  # bei einer Softkey-Taste (Soft Key Mask, Platz), ziehen laesst sie sich nicht
+
+
+EMPTY = 13  # so gross ist das Zeichen fuer einen Object Pointer ohne Ziel
 
 
 @lru_cache(maxsize=64)
@@ -117,6 +121,18 @@ def key_positions(count: int, place: str, per_line: int, key_size, mask_size):
             (mw + lines * kw, max(mh, min(count, per_line) * kh)))
 
 
+def key_strips(spots, place: str, key_size, total) -> list[tuple[int, int, int, int]]:
+    """Der Bereich der Soft Key Mask als Streifen (x, y, Breite, Hoehe), auch dort, wo keine Taste liegt."""
+    axis, step = (1, key_size[1]) if place == "unten" else (0, key_size[0])
+    runs = []
+    for start in sorted({spot[axis] for spot in spots}):  # Spalten nebeneinander sind ein Streifen
+        if runs and runs[-1][1] == start:
+            runs[-1][1] += step
+        else:
+            runs.append([start, start + step])
+    return [(0, a, total[0], b - a) if axis else (a, 0, b - a, total[1]) for a, b in runs]
+
+
 BACK, NEXT = -1, -2  # stehen in areas anstelle einer Objekt-ID
 
 
@@ -148,6 +164,7 @@ class Renderer:
     def __init__(self, pool: list[VTObject], mask_size=(480, 480), key_size=(80, 80), show_hidden=False):
         self.objects = {obj.id: obj for obj in pool}
         self.mask_size, self.key_size, self.show_hidden = mask_size, key_size, show_hidden
+        self.mark_empty = False  # Zeiger ohne Ziel mit einem Zeichen zeigen, setzt screen
         self.areas: list[Area] = []
         self.colors = self._colors(pool)
 
@@ -179,26 +196,33 @@ class Renderer:
         return [oid for (oid,) in keys["children"]] if keys and keys.type == 4 else []
 
     def screen(self, mask_id: int, keys: list[int], place: str, per_line: int, slots: int | None = None,
-               navigation=None, mark_empty=False):
+               navigation=None, mark_empty=False, first=0):
         """Maske mit Softkeys. slots: so viele Plaetze zeigen, auch wenn weniger Tasten da sind.
-        navigation: Blaettertasten, siehe navigation_keys. mark_empty: leere Plaetze bekommen einen Rahmen."""
+        navigation: Blaettertasten, siehe navigation_keys. mark_empty: Zeiger ohne Ziel bekommen ein Zeichen, leere Plaetze einen Rahmen.
+        first: Platz der ersten Taste in der Soft Key Mask."""
+        self.mark_empty = mark_empty
         if self.objects[mask_id].type == 34:  # ein Fenster steht fuer sich, Softkeys gibt es dort nicht
             return self.draw(mask_id)
         spots, corner, total = key_positions(slots or len(keys), place, per_line, self.key_size, self.mask_size)
         image = Image.new("RGBA", total, (70, 74, 82, 255))
-        areas, empty = [], []
+        areas, empty, strips = [], [], []
         softkeys = self.objects.get(self.objects[mask_id].values.get("soft_key_mask"))
         if softkeys and softkeys.type == 4:  # ihre Farbe fuellt alle Plaetze, auch die leeren
-            for x, y in spots:
-                image.paste(self._color(softkeys["background"]), (x, y, x + self.key_size[0], y + self.key_size[1]))
-        for oid, spot, size in [(mask_id, corner, self.mask_size), *((k, s, self.key_size) for k, s in zip(keys, spots))]:
+            for x, y, width, height in key_strips(spots, place, self.key_size, total):
+                image.paste(self._color(softkeys["background"]), (x, y, x + width, y + height))
+                strips.append(Area((softkeys.id,), x, y, width, height))
+        for index, (oid, spot, size) in enumerate([(mask_id, corner, self.mask_size), *((k, s, self.key_size) for k, s in zip(keys, spots))], first - 1):
             if oid not in self.objects:
                 continue
             part = self.draw(oid, size)
             image.alpha_composite(part, spot)
-            areas += [Area(a.path, a.x + spot[0], a.y + spot[1], a.width, a.height, a.parent, a.slot) for a in self.areas]
+            place = (softkeys.id, index) if index >= first and softkeys else None
+            areas += [Area(a.path, a.x + spot[0], a.y + spot[1], a.width, a.height, a.parent, a.slot, place if a.path == (oid,) else None)
+                      for a in self.areas]
+            if index < first:
+                areas += strips  # hinter den Tasten, aber nach der Maske: die steht immer vorn in der Liste
             if not self.areas:  # ein Zeiger ohne Ziel zeichnet nichts, soll sich aber anklicken lassen
-                areas.append(Area((oid,), *spot, *size))
+                areas.append(Area((oid,), *spot, *size, key=place))
                 empty.append(spot)
         draw = ImageDraw.Draw(image)
         for x, y in spots:
@@ -254,6 +278,11 @@ class Renderer:
             target = self.target(obj)
             if target and target.id not in path:
                 self._paint(image, target, x, y, (*path, target.id), left, top, parent, slot)
+            elif not target and self.mark_empty and parent is not None:  # als Softkey bekommt er den ganzen Platz, siehe screen
+                draw, end = ImageDraw.Draw(image), EMPTY - 1
+                draw.ellipse((x, y, x + end, y + end), fill=(255, 255, 255, 255), outline=(0, 0, 0, 255))
+                draw.line((x + 3, y + EMPTY // 2, x + end - 3, y + EMPTY // 2), fill=(0, 0, 0, 255))
+                self.areas.append(Area(path, left + x, top + y, EMPTY, EMPTY, parent, slot))
             return
         if obj.type == 3 and obj["hidden"] and not self.show_hidden:
             return

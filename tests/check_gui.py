@@ -153,7 +153,8 @@ app.processEvents()
 
 def shown():
     """Tasten und Blaettertasten der Vorschau mit ihrer Lage."""
-    return {a.path[0]: (a.x, a.y) for a in preview.canvas.areas if len(a.path) == 1 and a.path[0] != preview.mask}
+    return {a.path[0]: (a.x, a.y) for a in preview.canvas.areas if len(a.path) == 1 and a.path[0] != preview.mask
+            and getattr(window.document.objects.get(a.path[0]), "type", None) != 4}  # ohne die Flaeche der Soft Key Mask
 
 
 def f(first, last):
@@ -770,6 +771,112 @@ check("Startmaske bleibt", 1000 in document.objects and len(reports) == count_re
 while document.undo_steps:
     window.undo.trigger()
 check("Masken rueckgaengig", fresh_mask not in listed() and not document.dirty)
+
+# --- Derselbe leere Object Pointer mehrfach in einer Soft Key Mask ---
+soft = document.objects[1000]["soft_key_mask"]
+kept = [child for (child,) in document.objects[soft]["children"]]
+empty = document.insert("CPointer", None)
+for _ in range(3):
+    document.reuse([(empty, 0, 0)], soft)
+document.reuse([(kept[0], 0, 0)], soft)
+document.reuse([(empty, 0, 0)], soft)
+window.changed()
+window.show_mask(1000)
+window.select(1000)
+
+
+def soft_keys():
+    return [child for (child,) in document.objects[soft]["children"]]
+
+
+def click_key(slot, view=window.canvas):
+    area = next(a for a in view.areas if a.key == (soft, slot))
+    view.centerOn(area.x, area.y)
+    QTest.mouseClick(view.viewport(), left, pos=view.mapFromScene(QPointF(area.x + 40, area.y + 40)))
+
+
+many, base = soft_keys(), len(kept)
+check("Zeiger viermal in der Soft Key Mask", many == [*kept, empty, empty, empty, kept[0], empty])
+count_reports = len(reports)
+for slot in (base, base + 4, base + 1):  # immer dasselbe Objekt, der Rahmen muss mitgehen
+    click_key(slot)
+    area = window.canvas.active
+    check(f"Platz {slot} gewaehlt und umrahmt", window.selected == empty and area.key == (soft, slot)
+          and any(f.pen().widthF() == 2 and (f.rect().x(), f.rect().y()) == (area.x, area.y) for f in window.canvas.frames))
+click_key(base + 4)
+window.remove()
+check("Der angeklickte letzte Platz ist weg", soft_keys() == many[:-1] and empty in document.objects and len(reports) == count_reports)
+window.undo.trigger()
+check("Rueckgaengig", soft_keys() == many)
+window.select(1000)
+configure(real=12, navigation=2, virtual=64)
+window.tabs.setCurrentIndex(1)
+app.processEvents()
+preview.turn(1)
+click_key(base + 4, preview.canvas)
+check("Klick in der Vorschau gilt auch in der Maske", window.canvas.active.key == (soft, base + 4))
+window.tabs.setCurrentIndex(0)
+window.remove()
+check("In der Vorschau gewaehlter Platz ist weg", soft_keys() == many[:-1])
+for left_over in (2, 1, 0):  # der letzte nimmt den Zeiger mit, weil ihn dann niemand mehr verwendet
+    click_key(soft_keys().index(empty))
+    window.remove()
+    check(f"noch {left_over} leere", soft_keys().count(empty) == left_over and (empty in document.objects) == bool(left_over))
+check("Die Tasten sind geblieben", soft_keys() == [*kept, kept[0]] and len(reports) == count_reports)
+while document.undo_steps:
+    window.undo.trigger()
+
+# Freier Platz im Tastenbereich: Farbe, Klick und Einfuegen
+window.show_mask(1000)
+window.select(1000)
+window.select(kept[-1])
+window.remove()
+document.change(soft, next(row.field for row in document.rows(soft) if row.field and row.field.key == "background"), "12")
+window.changed()
+picture("softkeys_farbe")
+free = (520, 440)  # neben F6
+pixel = window.canvas.pixmap.toImage().pixelColor(*free)
+check("Farbe auch ohne Taste", (pixel.red(), pixel.green(), pixel.blue()) == document.renderer().colors[12])
+
+
+def click_spot(x, y):
+    window.canvas.centerOn(x, y)
+    QTest.mouseClick(window.canvas.viewport(), left, pos=window.canvas.mapFromScene(QPointF(x, y)))
+
+
+click_spot(*free)
+check("Klick auf den freien Platz waehlt die Soft Key Mask", window.selected == soft and window.mask == 1000)
+many = soft_keys()
+window.select(1000)
+window.start_insert("CPointer")
+click_spot(*free)
+pointer = window.selected
+check("Object Pointer per Klick in die Soft Key Mask", document.objects[pointer].type == 27 and soft_keys() == [*many, pointer])
+window.select(soft)
+window.start_insert("CPointer")
+check("Object Pointer in die gewaehlte Soft Key Mask", soft_keys()[:-1] == [*many, pointer] and window.adding is None)
+window.select(1000)
+
+# Leerer Object Pointer in der Maske, zweimal derselbe
+window.start_insert("CPointer")
+click_spot(300, 260)
+dot = window.selected
+document.reuse([(dot, 0, 0)], 1000, 400, 260)
+window.changed()
+picture("leerer_zeiger")
+dots = [a for a in window.canvas.areas if a.path[-1] == dot]
+check("Leerer Object Pointer ist zu sehen", [(a.x, a.y) for a in dots] == [(300, 260), (400, 260)])
+check("In der Vorschau nicht", not any(a.path[-1] == dot for a in preview.canvas.areas))
+window.select(1000)
+click_spot(305, 265)
+check("Die angeklickte Stelle zaehlt, nicht die letzte", window.selected == dot and window.canvas.active == dots[0])
+QTest.keyClick(window.canvas, Qt.Key.Key_Right)
+check("Mit den Pfeiltasten verschoben", [(x, y) for oid, x, y in document.objects[1000]["children"] if oid == dot] == [(301, 260), (400, 260)])
+window.remove()
+check("Nur die angeklickte Stelle ist weg", [(x, y) for oid, x, y in document.objects[1000]["children"] if oid == dot] == [(400, 260)])
+while document.undo_steps:
+    window.undo.trigger()
+window.select(1000)
 
 # --- Bilder ---
 from PIL import Image as PilImage, ImageDraw as PilDraw  # noqa: E402

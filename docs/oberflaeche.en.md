@@ -31,8 +31,9 @@ entry, the layout from `JVER.xml` applies.
 - **Paging** follows ISO 11783-6, 4.5.3.5: if everything fits, there are no paging keys. Otherwise they take the last
   positions, the same ones on every page: 12 physical keys, 2 of them for paging, 13 keys = 10 + 3. At either end, the
   key is greyed out. How many keys a terminal uses for this (0, 1 or 2) is up to the manufacturer, the default is 2.
-- The editor shows empty positions (Object Pointers without a target) with a grey frame, and they can be clicked. The
-  colour of the Soft Key Mask fills all positions.
+- The editor shows Object Pointers without a target, the preview does not: in the mask as a small circle with a line, as
+  a soft key with a grey frame. They can be clicked, moved and deleted, even if the same one is used more than once.
+- The colour of the Soft Key Mask fills the whole key area. A click on a free spot selects the Soft Key Mask.
 - Empty positions always count, also at the end and for paging in the preview. The same Soft Key Mask keeps its page when the mask changes.
 
 ## Changing values
@@ -65,7 +66,8 @@ entry, the layout from `JVER.xml` applies.
 
 - Visible objects from the *Insert* menu go where you click in the mask next. The parent is the frontmost object under
   the click that may have such a child (Table A.2, VT version). Soft keys, variables, fonts, lines and fills are
-  created immediately. Whatever does not exist in the VT version of the project is missing from the menu.
+  created immediately. Clicking a free spot in the key area adds an Object Pointer at the end of the Soft Key Mask. If
+  the Soft Key Mask (or a Key Group) is already selected, it is added there immediately. Whatever does not exist in the VT version of the project is missing from the menu.
 - Font and line style are the ones used most in the project. Existing IDs never change.
 - Del removes the object from the selected location. If nothing uses it any more, it is deleted with its content.
   Fonts, variables, pictures, macros and pointer targets are kept. Unused objects without a position are deleted

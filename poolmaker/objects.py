@@ -242,7 +242,7 @@ def insert(document, key: str, parent: int | None, x=0, y=0) -> tuple[dict, int]
         check_parent(document, parent, [kind.type])
     oid = new_object(document, files, kind, [])
     if parent is not None:
-        if kind.type == 5:
+        if document.objects[parent].type in (4, 35):  # dort zaehlt nur die Reihenfolge
             x, y = next_key(document.sources[parent].children, document.sizes)
         place(document, files, *label(kind.key), oid, parent, x, y)
     return files, oid

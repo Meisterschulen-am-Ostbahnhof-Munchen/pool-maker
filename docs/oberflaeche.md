@@ -31,8 +31,9 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 - **Blättern** nach ISO 11783-6, 4.5.3.5: Passt alles, gibt es keine Blättertasten. Sonst belegen sie die letzten Plätze,
   auf jeder Seite dieselben: 12 reale, davon 2 zum Blättern, 13 Tasten = 10 + 3. Ist in eine Richtung Schluss, ist die
   Taste grau. Wie viele Tasten ein Terminal dafür belegt (0, 1 oder 2), legt der Hersteller fest, Vorgabe ist 2.
-- Leere Plätze (Object Pointer ohne Ziel) zeigt der Editor mit einem grauen Rahmen, sie lassen sich anklicken. Die
-  Farbe der Soft Key Mask füllt alle Plätze.
+- Object Pointer ohne Ziel zeigt der Editor, die Vorschau nicht: in der Maske als kleinen Kreis mit Strich, als Softkey
+  mit einem grauen Rahmen. Sie lassen sich anklicken, verschieben und löschen, auch wenn derselbe mehrfach vorkommt.
+- Die Farbe der Soft Key Mask füllt den ganzen Tastenbereich. Ein Klick auf eine freie Stelle wählt die Soft Key Mask.
 - Leere Plätze zählen immer mit, auch am Ende und beim Blättern in der Vorschau. Dieselbe Soft Key Mask behält beim Maskenwechsel ihre Seite.
 
 ## Ändern
@@ -65,7 +66,8 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 
 - Gezeichnetes aus dem Menü *Einfügen* kommt dorthin, wo als Nächstes in die Maske geklickt wird. Elternobjekt wird das
   vorderste Objekt unter dem Klick, das so ein Kind haben darf (Tabelle A.2, VT-Version). Softkeys, Variablen, Schriften,
-  Linien und Füllungen entstehen sofort. Was es in der VT-Version des Projekts nicht gibt, fehlt im Menü.
+  Linien und Füllungen entstehen sofort. Ein Object Pointer kommt mit einem Klick auf eine freie Stelle im Tastenbereich
+  ans Ende der Soft Key Mask. Ist sie (oder eine Key Group) schon gewählt, entsteht er dort sofort. Was es in der VT-Version des Projekts nicht gibt, fehlt im Menü.
 - Schrift und Linienart sind die im Projekt am meisten verwendeten. Bestehende IDs ändern sich nie.
 - Entf nimmt die gewählte Stelle heraus. Verwendet das Objekt danach niemand mehr, wird es mit seinem Inhalt gelöscht.
   Schriften, Variablen, Bilder, Makros und Ziele von Zeigern bleiben. Unbenutztes ohne Lage wird direkt gelöscht, Benutztes nicht.
