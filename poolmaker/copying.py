@@ -127,7 +127,7 @@ def names(document, mapping: dict[int, int], roots: list[Root], taken: set[str],
 def _text_of(document, oid: int) -> str | None:
     """Der eigene feste Text eines Objekts."""
     src = document.sources[oid]
-    if document.objects[oid].type not in (8, 11, 22) or "Value" not in src.props:
+    if document.objects[oid].type not in (8, 11, 22) or "Value" not in src.props or src.resource:
         return None
     return decode_text(src.props["Value"])
 

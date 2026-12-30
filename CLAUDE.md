@@ -20,6 +20,7 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 
 ```
 .venv/Scripts/python tests/check_validator.py
+.venv/Scripts/python tests/check_translations.py                       # mehrsprachige Pools
 .venv/Scripts/python tests/check_language.py [--fehlend]             # Übersetzung vollständig, Umschalten im Fenster
 .venv/Scripts/python tests/check_edit.py --nur one_project refused   # einzelne Prüfungen, sonst alle
 .venv/Scripts/python tests/check_gui.py [--bilder out/gui]           # Fenster unsichtbar bedienen
@@ -40,6 +41,8 @@ Es gibt kein pytest und keinen Linter. Die Prüfungen sind Skripte in `tests/` m
 
 - `fields.py` legt fest, welche Eigenschaft änderbar ist und wie sie im Projekt steht, `edit.py` ersetzt einzelne Werte, `structure.py` fügt XML-Elemente ein oder entfernt sie. Beide arbeiten auf Bytes: Alles nicht Betroffene muss Byte für Byte gleich bleiben, deshalb nie das XML neu schreiben.
 - `objects.py` (Anlegen aus den Vorgaben in `templates.py`, Löschen, Verweise), `masks.py`, `macros.py`, `pictures.py`, `grouping.py`, `copying.py` (im selben Projekt), `transfer.py` (in ein anderes), `zoom.py`.
+
+**Mehrsprachige Pools:** `translations.py` (nicht `language.py`) liest die `.jrc` nach `Project.resources`. `Source.resource` nennt die Ressource eines Objekts (`Datei::ID`), `Generator(project, "ru")` übersetzt in dieser Sprache, `build_translations` liefert je weiterer Sprache nur die abhängigen Objekte. Texte werden immer im Zeichensatz ihrer Schrift kodiert. Bearbeitet wird immer der Pool in der Standardsprache, `Document.view` wählt nur, welche Sprache `renderer`, `seen` und `rows` zeigen. `_check_languages` prüft alle Sprachen nur neu, wenn sich etwas geändert hat, wovon sie abhängen.
 
 **Sprachen:** Im Code steht der deutsche Text, `tr("{count} Objekte", count=3)` sucht ihn in `english.py`. Feste Tabellen bleiben deutsch und werden erst beim Anzeigen übersetzt (`label`/`title` sind Properties). Arten von Verweisen (`document.links`) sind `Word`, das Programm vergleicht ihren deutschen Text, angezeigt wird `shown(word)`. Ausgaben und `poolmaker.toml` hängen nie von der Sprache ab. Jeder neue sichtbare Text braucht einen Eintrag in `english.py`, `tests/check_language.py` meldet fehlende. Ohne `language.use` gilt Deutsch, darauf verlassen sich die Tests.
 

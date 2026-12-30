@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
 from .language import tr
+from .translations import Resources, load_resources
 
 PROXY_BASE = 4194304
 PLATFORMS = {6: 2, 8: 3, 9: 4, 14: 5, 15: 6}  # PlatformID der .jvp -> VT-Version
@@ -35,6 +36,12 @@ class Source:
     labels: list[dict] = field(default_factory=list)         # nur Object Label Reference List
     planes: list[tuple[int, list]] = field(default_factory=list)  # nur Extended Input Attributes
 
+    @property
+    def resource(self) -> str:
+        """"Datei::ID" der mehrsprachigen Ressource, aus der Text, Zeichensatz oder Bild kommt, sonst leer."""
+        value = self.props.get("ResourceID", "")
+        return value if "::" in value else ""
+
     def num(self, key: str) -> float:
         return float(self.props[key] or 0)
 
@@ -48,6 +55,8 @@ def _sheets(el) -> dict:
     for sheet in el.iterfind("PropertySheet"):
         for prop in sheet.iterfind("Property"):
             value = (prop.findtext("Value") or "").strip()
+            if re.fullmatch(r"-?\d+,\d+", value):  # aeltere Projekte schreiben Zahlen mit Dezimalkomma
+                value = value.replace(",", ".")
             out[f"{sheet.get('Name')}.{prop.get('Name')}"] = value
             out.setdefault(prop.get("Name"), value)
     return out
@@ -87,6 +96,7 @@ class Project:
     objects: dict[int, Source]
     folder: Path
     files: dict[Path, bytes] = field(default_factory=dict)  # noch nicht gespeicherte Dateien
+    resources: Resources = field(default_factory=Resources)
 
     def path(self, value: str) -> Path:
         """Pfadangabe des Projekts (Windows-Schreibweise) relativ zum Projektordner."""
@@ -100,7 +110,7 @@ def mask_file(folder: Path, src: Source) -> Path:
 def load(jvp: Path, files: dict[Path, bytes] | None = None) -> Project:
     """files: noch nicht gespeicherte Inhalte, sie gehen denen auf der Platte vor."""
     files = files or {}
-    platform = int(ET.fromstring(files.get(jvp) or jvp.read_bytes()).get("PlatformID"))
+    top = ET.fromstring(files.get(jvp) or jvp.read_bytes())
     jop = jvp.with_suffix(".jop")
     root = ET.fromstring(files.get(jop) or jop.read_bytes())
     proxies, sources = {}, {}
@@ -134,4 +144,5 @@ def load(jvp: Path, files: dict[Path, bytes] | None = None) -> Project:
                 p = _sheets(comp.find("PropertySheets"))
                 src.children += [Placement(t, float(p["Proxy.Left"]), float(p["Proxy.Top"]), path, comp.get("ID"))
                                  for t in _refs(comp)]
-    return Project(platform, sources, jvp.parent, files)
+    resources = load_resources(jvp, top, files)
+    return Project(int(top.get("PlatformID")), sources, jvp.parent, files, resources)

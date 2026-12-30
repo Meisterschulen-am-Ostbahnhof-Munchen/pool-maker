@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import attributes, copying, grouping, macros as macro_edit, masks, objects, pictures, transfer, zoom
 from .edit import EditError, replace_values, write_files
-from .fields import PLACE, PLACED, Field, changes, current, fields_of, place_values
+from .fields import PLACE, PLACED, Field, changes, current, escape, fields_of, place_values, unescape
 from .generator import Generator
 from .iop import TYPES, VTObject, parse, serialize
 from .language import Word, tr
@@ -21,6 +21,8 @@ from .settings import Settings, SettingsError, load_settings, save_settings
 from .relations import COMMANDS, GRAPHICS_REFS, split_commands
 from .symbols import project_sizes
 from .terminal import FONTS, STYLES, TerminalError
+from .translations import CODECS, Resources, change_value, check_translations
+from .update import merge
 from .validate import LABELS, LEVELS, NULL, REFS, Finding, names_from_header, validate
 
 FIELDS = {**LABELS, "width": "Breite", "height": "Höhe", "background": "Hintergrundfarbe", "border": "Rahmenfarbe",
@@ -31,6 +33,7 @@ FIELDS = {**LABELS, "width": "Breite", "height": "Höhe", "background": "Hinterg
           "target_value": "Zielwert", "art": "Linienmuster", "direction": "Richtung", "suppression": "Seiten ohne Linie",
           "actual_width": "Bildbreite", "actual_height": "Bildhöhe", "data": "Daten", "foreground": "Vordergrund",
           "macros": "Makros", "items": "Einträge", "languages": "Sprachen", "function": "Funktion", "columns": "Spalten", "rows": "Zeilen", "window_type": "Fenstertyp", "labels": "Beschriftungen"}
+TRANSLATION = Field("translation", "Text", "", "text")  # Text aus einer Ressource, in der gezeigten Sprache
 COLOR_KEYS = {"background", "border", "color", "target_color", "needle", "arc", "transparency"}
 
 
@@ -115,6 +118,11 @@ class Document:
         self.redo_steps: list[tuple[str, dict]] = []
         self.made: int | None = None  # Makro, das bei der letzten Aenderung entstand
         self.reserved: frozenset[int] = frozenset()  # IDs, die nicht neu vergeben werden duerfen
+        self.resources = Resources()
+        self.view = ""  # Sprache, in der Texte gezeigt werden. Bearbeitet wird immer der Pool in der Standardsprache
+        self.translated: dict[str, list[VTObject]] = {}  # je weiterer Sprache die abhaengigen Objekte
+        self.language_findings: list[tuple[str, Finding]] = []
+        self.checked = None  # Stand, zu dem die beiden gehoeren
         self.last_move = None  # dasselbe Kind mehrmals mit den Pfeiltasten: ein Schritt
         if path.suffix.lower() == ".jvp":
             self._project()
@@ -152,6 +160,8 @@ class Document:
     def change(self, oid: int, field: Field, value) -> bool:
         """Aendert eine Eigenschaft. Wirft EditError, dann bleibt alles beim Alten. False: nichts zu tun."""
         self.made = None
+        if field is TRANSLATION:
+            return self.change_translation(self.sources[oid].resource, self.view, unescape(value))
         if field.part:
             files, made = macro_edit.change(self, oid, field, value)
             if files == self.files:
@@ -172,6 +182,16 @@ class Document:
         path = mask_file(self.path.parent, src) if field.mask else self.path.with_suffix(".jop")
         new = replace_values(self.files[path], None if field.mask else oid, changes(field, src, obj.type, value))
         self._apply({**self.files, path: new}, tr("{label} von {name}", label=field.label, name=self.name(oid)))
+        return True
+
+    def change_translation(self, key: str, code: str, value: str) -> bool:
+        """Neuer Wert einer Ressource ("Datei::ID") in einer Sprache. False: nichts zu tun."""
+        value = re.sub("\r\n|\r", "\n", value)
+        if self.resources.values[key].get(code) == value:
+            return False
+        name, entry = key.split("::", 1)
+        path = self.resources.paths[name]
+        self._apply({**self.files, path: change_value(self.files[path], entry, code, value)}, tr("Übersetzung {key} [{code}]", key=entry, code=code))
         return True
 
     def reference(self, oid: int, field: Field) -> str:
@@ -346,6 +366,7 @@ class Document:
 
     def translate(self):
         """Nach dem Wechsel der Sprache: alle Meldungen neu erzeugen. Der Stand und Rueckgaengig bleiben."""
+        self.checked = None
         if self.is_project:
             self._project()
         else:
@@ -372,10 +393,12 @@ class Document:
         except Exception as err:  # beschaedigte Projektdateien sollen melden, nicht abstuerzen
             raise DocumentError(tr("{name} ist nicht lesbar: {err}", name=self.path.name, err=err)) from err
         self.vt = PLATFORMS.get(project.platform, 6)
-        self.sources = project.objects
+        self.sources, self.project, self.resources = project.objects, project, project.resources
+        if self.view not in {x.code for x in self.resources.languages}:
+            self.view = self.resources.default
         if not self.files:
             views = {mask_file(self.path.parent, s) for s in project.objects.values() if "Model.Path" in s.props}
-            self.files = {path: path.read_bytes() for path in (self.path, self.path.with_suffix(".jop"), *views)}
+            self.files = {path: path.read_bytes() for path in (self.path, self.path.with_suffix(".jop"), *views, *self.resources.paths.values())}
             self.loaded = dict(self.files)
             # Ordner im Objektbaum des Projekts, auch mit laengst geloeschten Objekten. Ihre IDs gelten als vergeben
             tree = self.path.with_suffix(".jops")
@@ -414,10 +437,34 @@ class Document:
         """Prueft den Pool, mit einer Terminaldatei auch gegen dessen Faehigkeiten."""
         data = self.path.read_bytes() if self.path.suffix.lower() == ".iop" else serialize(self.pool)
         self.findings = self.building + self.setting_errors + validate(data, self.vt, self.names, self.terminal)
+        self._check_languages()
+        self.findings += [Finding(f.level, f.object_id, f.code, f"[{code}] {f.text}" if code else f.text) for code, f in self.language_findings]
         self.findings.sort(key=lambda f: (list(LEVELS).index(f.level), f.object_id if f.object_id is not None else -1))
 
+    def _check_languages(self):
+        """Alle Sprachen neu pruefen, aber nur, wenn sich etwas geaendert hat, wovon sie abhaengen. Das dauert sonst zu lange."""
+        if not self.is_project or not self.multilingual:
+            self.translated, self.language_findings, self.checked = {}, [], None
+            return
+        kinds = ("CFontStyle", "COutputText", "CInputText", "CStringVariable", "CImage")
+        now = (self.resources.values, [(x.code, x.default) for x in self.resources.languages], self.vt, self.terminal, dict(self.names),
+               {oid: (src.props, src.refs) for oid, src in self.sources.items() if src.cls in kinds},
+               [obj.values for obj in self.pool if obj.type == 0])
+        if now != self.checked:
+            self.translated, self.language_findings = check_translations(self.project, self.pool, self.vt, self.names, self.terminal)
+            self.checked = now
+
+    @property
+    def multilingual(self) -> bool:
+        """Gibt es mehrere Sprachen und Objekte, die davon abhaengen?"""
+        return self.is_project and len(self.resources.languages) > 1 and any(src.resource for src in self.sources.values())
+
+    def seen(self, oid: int) -> VTObject:
+        """Das Objekt in der gezeigten Sprache."""
+        return next((obj for obj in self.translated.get(self.view, ()) if obj.id == oid), self.objects[oid])
+
     def renderer(self, show_hidden=False) -> Renderer:
-        return Renderer(self.pool, self.sizes["mask"], self.sizes["key"], show_hidden)
+        return Renderer(merge(self.pool, self.translated.get(self.view, [])), self.sizes["mask"], self.sizes["key"], show_hidden)
 
     def name(self, oid: int) -> str:
         if oid in self.names:
@@ -489,8 +536,15 @@ class Document:
                                     target=None if item[0] == NULL else item[0]))
             elif key == "labels":
                 rows += [Row(tr("Beschriftung"), self.name(item[0]), target=item[0]) for item in value]
+            elif key == "text" and self.is_project and self.sources[oid].resource:
+                now = escape(self.resources.values[self.sources[oid].resource].get(self.view) or "")
+                rows += [Row(f"{label} [{self.view}]", now, field=TRANSLATION, value=now), Row(tr("Ressource"), self.sources[oid].resource)]
             elif key == "text":
-                rows.append(Row(label, decode(value).split("\0")[0]))
+                font = self.objects.get(obj.values.get("font"))
+                rows.append(Row(label, decode(value, font["type"] if font else 0).split("\0")[0]))
+            elif key == "type" and obj.type == 23 and self.is_project and self.sources[oid].resource:
+                kind = self.seen(oid)["type"]
+                rows += [Row(f"{label} [{self.view}]", f"{kind} ({CODECS.get(kind, '?')})"), Row(tr("Ressource"), self.sources[oid].resource)]
             elif key == "data" and obj.type == 28 and self.is_project:
                 rows += [Row(title, text, color, target, field, now) for field, title, text, now, target, color in macro_edit.command_rows(self, oid)]
             elif key == "data" and obj.type == 28:

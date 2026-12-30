@@ -145,6 +145,8 @@ def insert(document, picture: Picture, parent: int | None, x=0, y=0) -> tuple[di
 
 def replace(document, oid: int, picture: Picture) -> dict:
     """Dasselbe Objekt mit einem anderen Bild. Die bisherige Datei bleibt liegen."""
+    if document.sources[oid].resource:
+        raise EditError(tr("Das Bild kommt je Sprache aus der Ressource {key} und lässt sich hier nicht ersetzen", key=document.sources[oid].resource))
     files, jop = dict(document.files), document.path.with_suffix(".jop")
     drop_file(document, files, [oid])
     files[jop] = replace_values(files[jop], oid, _values(picture, _store(document, files, picture)))

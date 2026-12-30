@@ -14,12 +14,9 @@ from .iop import TYPES
 from .language import tr
 from .palette import PALETTE, color_index
 from .project import Source
+from .translations import EditError
 
 RANGES = {"B": (0, 255), "H": (0, 65535), "I": (0, 2**32 - 1), "h": (-32768, 32767), "i": (-2**31, 2**31 - 1)}
-
-
-class EditError(ValueError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -181,8 +178,8 @@ def fields_of(src: Source, objects: dict[int, Source], vt: int) -> list[Field]:
         found = FIELDS.get(name, [])
     values = {True: src.mask, False: src.props}
     linked = any(ref in objects and objects[ref].cls == "CStringVariable" for ref in src.refs)
-    resource = src.props.get("ResourceID", "") not in ("", "NULL: none")
-    return [f for f in found if f.prop in values[f.mask] and not (f.kind == "text" and (linked or resource))
+    return [f for f in found if f.prop in values[f.mask] and not (f.kind == "text" and linked)
+            and not (src.resource and (f.kind == "text" or f.prop == "ISOFontType"))  # der Wert steht je Sprache in der Ressource
             and not (f.prop == "Latched" and not src.flag("Latchable"))  # nur eine rastende Taste kann eingerastet sein
             and not (f.prop == "LineArtBits" and src.props["Style"] != "7")
             and not (f.prop == "CellFormat" and src.mask["WindowType"] != "0")  # sonst legt der Typ die Groesse fest

@@ -60,6 +60,19 @@ The user interface cannot create a new, empty project yet. The dimensions of mas
 
 More: [user interface](docs/oberflaeche.en.md), [copying](docs/kopieren.en.md), [validator](docs/validator.en.md).
 
+## Multilingual pools
+
+Texts, character sets and pictures can come from the resources (`.jrc`) of the project, with one value per language. The
+build then writes the complete pool in the default language (`Pool.iop`) and one small file per further language
+(`Pool_en.iop`, `Pool_fr.iop` ...) that contains only the objects depending on the language. The control unit loads it as
+an update after a language change. Every language is checked together with the complete pool.
+
+- If a character does not exist in the character set of the font, for example "²" in Cyrillic, the build stops.
+- Latin 2, Latin 4, Cyrillic and Greek are only available from VT version 4.
+- An empty translation and a language missing from the list of the working set give a warning.
+
+In the user interface, "Pool language" shows any of the languages, *Project > Translations* opens the table of all texts.
+
 ## Output for 4diac
 
 The `poolmaker.toml` next to the project takes one section per target folder:

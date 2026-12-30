@@ -109,6 +109,17 @@ entry, the layout from `JVER.xml` applies.
 - The start mask, masks in use and the Working Set cannot be deleted, the reason is given.
 - When a mask is deleted, its `.jvi` remains in the folder. Existing files are never overwritten.
 
+## Multilingual pools (Ctrl+T)
+
+- If texts come from resources, the selection **Pool language** appears above the mask. It applies to mask, preview and
+  the text in the properties, where the text can be changed in that language.
+- *Project > Translations* lists all resources with one column per language and can stay open next to the window. A click
+  shows the object in that language, a double-click changes the value. Character sets are offered as a list.
+- Red: a character does not exist in the character set of the font, or the character set does not fit the VT version. The
+  pool cannot be built like this. In the default language such an input is refused right away. Yellow: translation missing.
+- Copies of an object use the same resource. A change applies to all of them, "(+2)" after the name shows how many.
+- Not possible yet: creating or deleting resources and languages, replacing pictures per language.
+
 ## Pictures
 
 - *Insert > Picture ...* accepts PNG, BMP, JPG and GIF. The dialog shows the picture as on the terminal, with its size

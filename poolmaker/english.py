@@ -918,4 +918,34 @@ TEXTS = {
     "Bargraph, 2 x 1": "Bar graph, 2 x 1",
     "eine Taste, 2 x 1": "one button, 2 x 1",
     "zwei Tasten, 2 x 1": "two buttons, 2 x 1",
+    # mehrsprachige Pools
+    "{name} ({id}): Uebersetzung fehlt, {key}": "{name} ({id}): translation missing, {key}",
+    "Zeichensatz {name}": "character set {name}",
+    "{name} ({id}): Der Text steht in Feldern mit verschiedenen Zeichensaetzen, einer davon zeigt ihn falsch":
+        "{name} ({id}): the text is used in fields with different character sets, one of them shows it wrongly",
+    "Das Zeichen \"{char}\" in \"{text}\" gibt es im Zeichensatz {kind} ({codec}) der Schrift nicht":
+        "The character \"{char}\" in \"{text}\" does not exist in character set {kind} ({codec}) of the font",
+    "Das Bild kommt je Sprache aus der Ressource {key} und lässt sich hier nicht ersetzen":
+        "The picture comes from resource {key} for each language and cannot be replaced here",
+    "Sprache {code} fehlt in der Sprachliste des Working Set": "Language {code} is missing in the language list of the working set",
+    "Ressource {key} fehlt": "Resource {key} is missing",
+    "Ressourcendatei fehlt: {path}": "Resource file missing: {path}",
+    "Unerwarteter Aufbau der Ressourcendatei": "Unexpected structure of the resource file",
+    "Ressourcendatei ist nicht lesbar: {err}": "Resource file cannot be read: {err}",
+    "Die Ressourcendatei kennt die Sprache {code} nicht": "The resource file does not know the language {code}",
+    "Steuerzeichen sind im Text nicht erlaubt": "Control characters are not allowed in the text",
+    "Übersetzung {key} [{code}]": "Translation {key} [{code}]",
+    "Ressource": "Resource",
+    "Übersetzungen": "Translations",
+    "Ü&bersetzungen ...": "&Translations ...",
+    "Übersetzung fehlt": "Translation missing",
+    "Suchen in Objekt, Ressource und Texten": "Search in object, resource and texts",
+    "Nur Zeilen mit Fehlern oder Lücken": "Only lines with errors or gaps",
+    "Auch unbenutzte Ressourcen": "Unused resources as well",
+    "Rot: geht so nicht in den Pool. Gelb: Übersetzung fehlt. \\n ist ein Zeilenumbruch. Doppelklick zum Ändern.":
+        "Red: cannot go into the pool like this. Yellow: translation missing. \\n is a line break. Double-click to change.",
+    "unbenutzt": "unused",
+    "{count} von {count2}": "{count} of {count2}",
+    "Poolsprache": "Pool language",
+    "Sprache, in der Texte aus Ressourcen zu sehen sind": "Language in which texts from resources are shown",
 }

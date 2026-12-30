@@ -109,6 +109,17 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 - Startmaske, verwendete Masken und das Working Set lassen sich nicht löschen, der Grund wird genannt.
 - Beim Löschen einer Maske bleibt ihre `.jvi` im Ordner liegen. Vorhandene Dateien werden nie überschrieben.
 
+## Mehrsprachige Pools (Strg+T)
+
+- Kommen Texte aus Ressourcen, steht über der Maske die Auswahl **Poolsprache**. Sie gilt für Maske, Vorschau und den
+  Text in den Eigenschaften, dort lässt er sich in dieser Sprache ändern.
+- *Projekt > Übersetzungen* zeigt alle Ressourcen mit einer Spalte je Sprache und kann neben dem Fenster offen bleiben.
+  Ein Klick zeigt das Objekt in dieser Sprache, ein Doppelklick ändert den Wert. Zeichensätze stehen zur Auswahl.
+- Rot: Ein Zeichen gibt es im Zeichensatz der Schrift nicht, oder der Zeichensatz passt nicht zur VT-Version. So lässt
+  sich der Pool nicht bauen. In der Standardsprache wird eine solche Eingabe gleich abgelehnt. Gelb: Übersetzung fehlt.
+- Kopien eines Objekts benutzen dieselbe Ressource. Eine Änderung gilt für alle, "(+2)" hinter dem Namen zeigt, wie viele es sind.
+- Noch nicht möglich: Ressourcen und Sprachen anlegen oder löschen, Bilder je Sprache tauschen.
+
 ## Bilder
 
 - *Einfügen > Bild ...* nimmt PNG, BMP, JPG und GIF. Der Dialog zeigt das Bild wie auf dem Terminal, dazu Größe und KB im

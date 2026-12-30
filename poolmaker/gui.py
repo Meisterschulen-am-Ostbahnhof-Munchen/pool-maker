@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 from . import __version__, copying, masks, pictures, transfer
 from .document import Document, DocumentError, Row
 from .edit import EditError
-from .fields import PLACE, PLACED, options
+from .fields import PLACE, PLACED, escape, options, unescape
 from .iop import SINCE, TYPES
 from . import language
 from .language import shown, tr
@@ -32,6 +32,7 @@ from .palette import PALETTE, color_index
 from .render import BACK, PLACES, key_pages, navigation_keys
 from .settings import Settings
 from .terminal import TerminalError, load_terminal
+from .translations import CHARSETS
 from .validate import NULL
 
 ID = Qt.ItemDataRole.UserRole
@@ -764,7 +765,151 @@ class PictureDialog(QDialog):
         self.info.setText(text)
 
 
+class TranslationDelegate(QStyledItemDelegate):
+    """Zeichensaetze zur Auswahl, alles andere als Textfeld."""
+    def createEditor(self, parent, option, index):
+        if not index.data(ROW):
+            return QLineEdit(parent)
+        box = QComboBox(parent)
+        box.addItems([name for name in CHARSETS if name])
+        box.activated.connect(lambda _: (self.commitData.emit(box), self.closeEditor.emit(box)))
+        QTimer.singleShot(0, box, box.showPopup)
+        return box
+
+    def setEditorData(self, editor, index):
+        text = index.data(Qt.ItemDataRole.EditRole)
+        editor.setCurrentText(text) if isinstance(editor, QComboBox) else editor.setText(text)
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.currentText() if isinstance(editor, QComboBox) else editor.text())
+
+
+class TranslationDialog(QDialog):
+    """Alle Ressourcen mit einer Spalte je Sprache. Bleibt neben dem Fenster offen, ein Klick zeigt Objekt und Sprache dort."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.window_, self.users, self.codes = window, {}, []
+        self.setWindowTitle(tr("Übersetzungen"))
+        self.resize(1100, 560)
+        self.search = QLineEdit(placeholderText=tr("Suchen in Objekt, Ressource und Texten"))
+        self.search.setClearButtonEnabled(True)
+        self.wrong, self.unused = QCheckBox(tr("Nur Zeilen mit Fehlern oder Lücken")), QCheckBox(tr("Auch unbenutzte Ressourcen"))
+        self.count = QLabel()
+        bar = QHBoxLayout()
+        for widget in (self.search, self.wrong, self.unused, self.count):
+            bar.addWidget(widget)
+        self.table = QTableWidget()
+        self.table.setItemDelegate(TranslationDelegate(self.table))
+        self.table.verticalHeader().hide()
+        self.table.setWordWrap(False)
+        note = QLabel(tr("Rot: geht so nicht in den Pool. Gelb: Übersetzung fehlt. \\n ist ein Zeilenumbruch. Doppelklick zum Ändern."))
+        layout = QVBoxLayout(self)
+        layout.addLayout(bar)
+        layout.addWidget(self.table)
+        layout.addWidget(note)
+        self.search.textChanged.connect(self.sift)
+        self.wrong.toggled.connect(self.sift)
+        self.unused.toggled.connect(self.fill)
+        self.table.itemChanged.connect(self._changed)
+        self.table.currentCellChanged.connect(self._chosen)
+        self.fill()
+
+    def fill(self):
+        """Alles neu eintragen, die Zelle und die Rollposition bleiben."""
+        document, table = self.window_.document, self.table
+        resources, now = document.resources, (table.currentRow(), table.currentColumn())
+        place = table.verticalScrollBar().value(), table.horizontalScrollBar().value()
+        now_key = table.item(now[0], 1).text() if now[0] >= 0 else None
+        self.users = {}
+        for oid, src in document.sources.items():
+            if src.resource:
+                self.users.setdefault(src.resource, []).append(oid)
+        codes = [x.code for x in resources.languages if x.code == resources.default] + [x.code for x in resources.languages if x.code != resources.default]
+        problems = {}
+        for code, finding in document.language_findings:
+            if finding.level == "error" and finding.object_id in document.sources:
+                problems.setdefault((document.sources[finding.object_id].resource, code), finding.text)
+        keys = [key for key in resources.values if key in self.users or self.unused.isChecked()]
+        fresh, self.codes = self.codes != codes, codes
+        with QSignalBlocker(table):
+            table.setRowCount(len(keys))
+            table.setColumnCount(2 + len(codes))
+            table.setHorizontalHeaderLabels([tr("Objekt"), tr("Ressource"), *codes])
+            for row, key in enumerate(keys):
+                users = self.users.get(key, [])
+                title = (document.name(users[0]) + (f" (+{len(users) - 1})" if len(users) > 1 else "")) if users else tr("unbenutzt")
+                for column, text in enumerate((title, key)):
+                    cell = QTableWidgetItem(text)
+                    cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    cell.setToolTip("\n".join(document.name(oid) for oid in users[:20]) if column == 0 else text)
+                    table.setItem(row, column, cell)
+                values, kind = resources.values[key], resources.kinds[key]
+                for column, code in enumerate(codes, 2):
+                    value = values.get(code)
+                    cell = QTableWidgetItem(escape(value or ""))
+                    cell.setData(ROW, kind == "CHARACTERSET")
+                    cell.setToolTip(cell.text())
+                    if kind == "IMAGE":  # Bilder tauscht man als Datei
+                        cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    if (key, code) in problems:
+                        cell.setBackground(QColor("#ffcdd2"))
+                        cell.setToolTip(problems[key, code])
+                    elif not value and values.get(resources.default):
+                        cell.setBackground(QColor("#fff3c4"))
+                        cell.setToolTip(tr("Übersetzung fehlt"))
+                    table.setItem(row, column, cell)
+            if now_key in keys:
+                table.setCurrentCell(keys.index(now_key), now[1])
+        if fresh:
+            table.setColumnWidth(0, 230)
+            table.setColumnWidth(1, 200)
+            for column in range(2, table.columnCount()):
+                table.setColumnWidth(column, 150)
+        table.verticalScrollBar().setValue(place[0])
+        table.horizontalScrollBar().setValue(place[1])
+        self.sift()
+
+    def sift(self):
+        """Zeilen nach Suchtext und Fehlern ausblenden."""
+        table, wanted, shown_rows = self.table, self.search.text().lower(), 0
+        for row in range(table.rowCount()):
+            cells = [table.item(row, column) for column in range(table.columnCount())]
+            hide = wanted not in "\n".join(cell.text() for cell in cells).lower() or \
+                self.wrong.isChecked() and all(cell.background().style() == Qt.BrushStyle.NoBrush for cell in cells)
+            table.setRowHidden(row, hide)
+            shown_rows += not hide
+        self.count.setText(tr("{count} von {count2}", count=shown_rows, count2=table.rowCount()))
+
+    def _changed(self, cell):
+        key, code, text = self.table.item(cell.row(), 1).text(), self.codes[cell.column() - 2], cell.text()
+        QTimer.singleShot(0, self, lambda: self.change(key, code, text))  # erst wenn die Eingabe zu ist, dann wird neu gefuellt
+
+    def change(self, key, code, text):
+        window = self.window_
+        try:
+            changed = window.document.change_translation(key, code, unescape(text))
+        except EditError as err:
+            window.report(tr("Nicht geändert"), str(err))
+            changed = False
+        if changed:
+            window.changed()  # fuellt auch diese Tabelle
+        else:
+            self.fill()
+
+    def _chosen(self, row, column, *_):
+        if row < 0:
+            return
+        if column >= 2:
+            self.window_.set_view(self.codes[column - 2])
+        users = self.users.get(self.table.item(row, 1).text())
+        if users:
+            self.window_.select(users[0])
+
+
 class Window(QMainWindow):
+    translations: TranslationDialog | None = None
+
     def __init__(self):
         super().__init__()
         self.settings = QSettings("Pool Maker", "Pool Maker")
@@ -781,10 +926,13 @@ class Window(QMainWindow):
         self.canvas, self.preview = Canvas(movable=True), Preview()
         self.masks, self.hidden = QComboBox(), QCheckBox(tr("Versteckte Container zeigen"))
         self.masks.setMinimumWidth(260)
+        self.view, self.view_title = QComboBox(), QLabel(tr("Poolsprache"))
+        self.view.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.view.setToolTip(tr("Sprache, in der Texte aus Ressourcen zu sehen sind"))
         plus, minus, full = QPushButton("+"), QPushButton("-"), QPushButton("1:1")
         self.alone = QLabel()
         bar = QHBoxLayout()
-        for widget in (QLabel(tr("Maske")), self.masks, minus, plus, full, self.hidden, self.alone):
+        for widget in (QLabel(tr("Maske")), self.masks, self.view_title, self.view, minus, plus, full, self.hidden, self.alone):
             bar.addWidget(widget)
         bar.addStretch()
         page = QWidget()
@@ -827,6 +975,9 @@ class Window(QMainWindow):
         layout.addWidget(self.tabs)
         self.masks.currentIndexChanged.connect(self._mask_chosen)
         self.hidden.toggled.connect(self.draw)
+        self.view.activated.connect(lambda _: self.set_view(self.view.currentData()))
+        self.view.hide()
+        self.view_title.hide()
         plus.clicked.connect(lambda: self.canvas.zoom(1.25))
         minus.clicked.connect(lambda: self.canvas.zoom(0.8))
         full.clicked.connect(self.canvas.resetTransform)
@@ -955,11 +1106,14 @@ class Window(QMainWindow):
             action.triggered.connect(lambda _=False, k=key: self.start_insert(k))
         self.insert_menu.addSeparator()
         self.insert_menu.addAction(tr("Bild ...")).triggered.connect(lambda: self.start_picture())
+        self.translate = QAction(tr("Ü&bersetzungen ..."), self, enabled=False)
+        self.translate.setShortcut("Ctrl+T")
+        self.translate.triggered.connect(lambda: self.edit_translations())
         self.configure = QAction(tr("&Einstellungen ..."), self, enabled=False)
         self.configure.triggered.connect(self.edit_settings)
         self.unzoom = QAction(tr("&Zoom aller Objekte auf 100 %"), self, enabled=False)
         self.unzoom.triggered.connect(lambda: self.reset_zoom())
-        self.menuBar().addMenu(tr("&Projekt")).addActions([self.unzoom, self.configure])
+        self.menuBar().addMenu(tr("&Projekt")).addActions([self.translate, self.unzoom, self.configure])
         menu = self.menuBar().addMenu(tr("&Ansicht")).addMenu("&Sprache / Language")
         self.languages = QActionGroup(self)
         for code, title in language.LANGUAGES.items():
@@ -975,6 +1129,7 @@ class Window(QMainWindow):
         if code == language.current():
             return
         self._finish_input()
+        self._close_translations()
         if self.document and self.adding:
             self.start_insert(None)
         kept = self.mask, self.selected, self.clip, self.origin, self.tabs.currentIndex(), self.canvas.transform()
@@ -1027,6 +1182,8 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         event.setAccepted(self.may_leave())
+        if event.isAccepted():
+            self._close_translations()
 
     def _finish_input(self):
         """Eine offene Eingabe uebernehmen, bevor gespeichert oder gewechselt wird."""
@@ -1566,6 +1723,8 @@ class Window(QMainWindow):
         self.details.setCurrentCell(line, 1)
         self.details.verticalScrollBar().setValue(scroll)
         self._state()
+        if self.translations:
+            self.translations.fill()
 
     def _refresh_selection(self):
         if self.canvas.group:
@@ -1589,6 +1748,15 @@ class Window(QMainWindow):
             item.setEnabled(document.is_project)
         self.paste.setEnabled(document.is_project and self.clip is not None)
         self.again.setEnabled(document.is_project and self.clip is not None and self.clip[1] is not None and not self._foreign())
+        self.translate.setEnabled(document.multilingual)
+        for item in (self.view, self.view_title):
+            item.setVisible(document.multilingual)
+        languages = [(f"{x.name} ({x.code})", x.code) for x in document.resources.languages]
+        if languages != [(self.view.itemText(i), self.view.itemData(i)) for i in range(self.view.count())]:
+            self.view.clear()
+            for title, code in languages:
+                self.view.addItem(title, code)
+        self.view.setCurrentIndex(self.view.findData(document.view))
         star = "*" if document.dirty else ""
         self.setWindowTitle(tr("{star}{name} / {name2} - Pool Maker {version}", star=star, name=document.path.parent.parent.name,
                                name2=document.path.name, version=__version__))
@@ -1606,6 +1774,10 @@ class Window(QMainWindow):
             self.report(tr("Öffnen nicht möglich"), str(err))
             return False
         same = self.document is not None and self.document.path == path
+        view = self.document.view if same else ""
+        if view in {x.code for x in document.resources.languages}:
+            document.view = view
+        self._close_translations()
         old = (self.mask, self.selected) if same else (None, None)
         self.document = document
         self.settings.setValue("folder", str(path.parent))
@@ -1664,6 +1836,30 @@ class Window(QMainWindow):
         self.changed()
         names = ", ".join(document.name(oid) for oid in touched[:4]) + (" ..." if len(touched) > 4 else "")
         self.statusBar().showMessage(tr("{count} Objekte auf 100 % gesetzt: {names}. Das Bild bleibt gleich", count=len(touched), names=names), 12000)
+
+    def set_view(self, code: str):
+        """Texte, Zeichensaetze und Bilder in dieser Sprache zeigen."""
+        if not self.document or code == self.document.view:
+            return
+        self._finish_input()
+        self.document.view = code
+        self.view.setCurrentIndex(self.view.findData(code))
+        self.draw()
+        self._refresh_selection()
+
+    def edit_translations(self):
+        self._finish_input()
+        if not self.translations:
+            self.translations = TranslationDialog(self)
+            self.translations.finished.connect(lambda _: self._close_translations())
+        self.translations.show()
+        self.translations.raise_()
+
+    def _close_translations(self):
+        dialog, self.translations = self.translations, None
+        if dialog:
+            dialog.close()
+            dialog.deleteLater()
 
     def edit_settings(self):
         if SettingsDialog(self, self.document).exec():

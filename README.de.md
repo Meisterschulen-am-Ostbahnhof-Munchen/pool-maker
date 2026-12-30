@@ -60,6 +60,19 @@ Ein neues, leeres Projekt kann die Oberfläche noch nicht anlegen. Die Maße von
 
 Mehr dazu: [Oberfläche](docs/oberflaeche.md), [Kopieren](docs/kopieren.md), [Validator](docs/validator.md).
 
+## Mehrsprachige Pools
+
+Texte, Zeichensätze und Bilder können aus den Ressourcen (`.jrc`) des Projekts kommen, mit einem Wert je Sprache. Der
+Build schreibt dann den ganzen Pool in der Standardsprache (`Pool.iop`) und zu jeder weiteren Sprache eine kleine Datei
+(`Pool_en.iop`, `Pool_fr.iop` ...) nur mit den Objekten, die von der Sprache abhängen. Das Steuergerät lädt sie nach
+einem Sprachwechsel als Update nach. Geprüft wird jede Sprache zusammen mit dem ganzen Pool.
+
+- Gibt es ein Zeichen im Zeichensatz der Schrift nicht, zum Beispiel "²" bei Kyrillisch, bricht der Build ab.
+- Latin 2, Latin 4, Kyrillisch und Griechisch gibt es erst ab VT-Version 4.
+- Eine leere Übersetzung und eine Sprache, die in der Liste des Working Set fehlt, ergeben eine Warnung.
+
+In der Oberfläche zeigt die Auswahl "Poolsprache" jede Sprache, *Projekt > Übersetzungen* öffnet die Tabelle aller Texte.
+
 ## Ausgabe für 4diac
 
 In die `poolmaker.toml` neben dem Projekt gehört ein Abschnitt je Zielordner:

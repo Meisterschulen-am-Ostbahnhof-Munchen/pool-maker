@@ -18,9 +18,9 @@ from .iop import VTObject
 from .language import tr
 from .palette import PALETTE
 from .terminal import FONTS
+from .translations import CODECS
 
 NULL = 65535
-CODECS = {0: "latin-1", 1: "iso8859-15", 2: "iso8859-2", 4: "iso8859-4", 5: "iso8859-5", 7: "iso8859-7"}
 BUTTON_EDGE = 4  # Rand je Seite, die Tastenflaeche ist 8 Pixel kleiner
 
 

@@ -1,7 +1,8 @@
 """python -m poolmaker <Projekt.jvp> -o <Ausgabe.iop>
 
 Schreibt <Ausgabe.iop> und <Ausgabe.iop>.h, mit einer poolmaker.toml neben dem
-Projekt auch die .gcf fuer 4diac (siehe gcf.py). Bei Fehlern wird nichts geschrieben.
+Projekt auch die .gcf fuer 4diac (siehe gcf.py). Bei einem mehrsprachigen Projekt
+entsteht zu jeder weiteren Sprache <Ausgabe>_<Sprache>.iop (siehe translations.py). Bei Fehlern wird nichts geschrieben.
 """
 import argparse
 import sys
@@ -16,6 +17,7 @@ from .iop import PoolError, serialize
 from .language import add_option, from_command_line, tr
 from .project import PLATFORMS, load
 from .symbols import build_symbols
+from .translations import check_translations
 from .validate import Validator
 
 from_command_line()
@@ -58,6 +60,11 @@ if not errors:
             errors.append(where + item.text)
         else:
             print(f"{item.title}: {where}{item.text}", file=sys.stderr)
+    pools, findings = check_translations(project, pool, vt, checker.names)
+    files.update({args.output.with_name(f"{args.output.stem}_{code}{args.output.suffix}"): serialize(objects) for code, objects in pools.items()})
+    for code, item in findings:
+        text = (f"[{code}] {checker.label(item.object_id)}: " if code and item.object_id is not None else "") + item.text
+        errors.append(text) if item.level == "error" else print(f"{item.title}: {text}", file=sys.stderr)
 if errors:
     print("\n".join(tr("Fehler: {line}", line=line) for text in errors for line in text.splitlines()), file=sys.stderr)
     old = tr(", die vorhandene Datei ist noch die alte") if args.output.exists() else ""

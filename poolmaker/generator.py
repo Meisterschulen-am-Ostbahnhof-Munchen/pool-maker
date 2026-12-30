@@ -12,6 +12,7 @@ from .language import tr
 from .palette import color_index, nearest
 from .png import repack
 from .project import Project, Source
+from .translations import CHARSETS, CODECS
 from .validate import RANGES, WINDOW_REFS
 
 NULL = 65535
@@ -114,8 +115,11 @@ def _text(value: str) -> str:
 
 
 class Generator:
-    def __init__(self, project: Project):
+    def __init__(self, project: Project, language: str | None = None):
+        """language: Kuerzel der Sprache fuer Texte aus Ressourcen, sonst gilt die Standardsprache."""
         self.project = project
+        self.code = language or project.resources.default
+        self.lost: list[tuple[int, str]] | None = None  # als Liste: fehlende Zeichen sammeln statt abzubrechen
         self.objects = project.objects
         self.warnings: list[str] = []
         self.vt4 = project.platform >= 9  # siehe project.PLATFORMS
@@ -139,10 +143,48 @@ class Generator:
         match = re.match(r"\s*-?\d+", _text(src.props["Value"]))
         return int(match.group()) & 0xFFFFFFFF if match else 0
 
-    @staticmethod
-    def _own_text(src: Source, variable: int) -> bytes:
+    def _resource(self, src: Source) -> str | None:
+        """Wert aus der Ressource in der gewaehlten Sprache, ohne Ressource None."""
+        if not src.resource:
+            return None
+        resources = self.project.resources
+        value, default = (resources.value(src.resource, code) for code in (self.code, resources.default))
+        if value is None or not value and default:
+            missing = tr("{name} ({id}): Uebersetzung fehlt, {key}", name=src.name, id=src.id, key=src.resource)
+            if missing not in self.warnings:  # eine Schrift wird fuer jeden ihrer Texte gefragt
+                self.warnings.append(missing)
+        return (default if value is None else value) or ""
+
+    def _charset(self, font: Source) -> int:
+        name = self._resource(font)
+        if name and name not in CHARSETS:
+            raise Unsupported(tr("Zeichensatz {name}", name=name))
+        return CHARSETS[name] if name else int(font.num("ISOFontType"))
+
+    def _string(self, src: Source, *fonts: int) -> bytes:
+        """Text in dem Zeichensatz, in dem ihn die Schrift zeigt."""
+        text = self._resource(src)
+        text = _text(src.props["Value"]) if text is None else re.sub("\r?\n", "\r\n", text)  # nicht "Text"
+        found = []
+        for kind in dict.fromkeys(self._charset(self.objects[font]) for font in fonts if font in self.objects) or [0]:
+            codec = CODECS.get(kind, "latin-1")
+            try:
+                found.append(text.encode(codec))
+            except UnicodeEncodeError as err:
+                lost = (tr("Das Zeichen \"{char}\" in \"{text}\" gibt es im Zeichensatz {kind} ({codec}) der Schrift nicht",
+                                    char=text[err.start], text=text, kind=kind, codec=codec))
+                if self.lost is None:
+                    raise ValueError(lost) from None
+                self.lost.append((src.id, lost))
+                found.append(text.encode(codec, "replace"))
+        if len(set(found)) > 1:
+            self.warnings.append(tr("{name} ({id}): Der Text steht in Feldern mit verschiedenen Zeichensaetzen, einer davon zeigt ihn falsch",
+                                    name=src.name, id=src.id))
+        return found[0]
+
+    def _own_text(self, src: Source, variable: int) -> bytes:
         """Mit zugewiesener Variable bleibt der eigene Text leer."""
-        return b"" if variable != NULL else _text(src.props["Value"]).encode("latin-1")  # nicht "Text"
+        return b"" if variable != NULL else self._string(src, self._font(src))
 
     def _justification(self, src: Source) -> int:
         """Vertikale Ausrichtung (Bits 2-3) gibt es erst ab VT4."""
@@ -315,7 +357,7 @@ class Generator:
             target_variable=_ref(s.props["TargetValVariableObjectID"]), target_value=int(s.num("TargetVal")))
 
     def CImage(self, s):
-        path = self.project.path(s.props["Path"])
+        path = self.project.path(self._resource(s) or s.props["Path"])
         bits, packed, fresh = int(s.num("BitPerPixel")), s.flag("Encoding"), self.project.files.get(path)
         if fresh is None and not path.is_file():
             raise ValueError(tr("Bilddatei fehlt: {path}", path=path))
@@ -329,7 +371,8 @@ class Generator:
                         transparency=color_index(int(s.props["TransColor"]), 232), data=data)
 
     def CStringVariable(self, s):
-        return 22, dict(text=_text(s.props["Value"]).encode("latin-1"))
+        fonts = [self._font(user) for user in self.objects.values() if user.cls in ("COutputText", "CInputText") and s.id in user.refs]
+        return 22, dict(text=self._string(s, *fonts))
 
     def CPointer(self, s):
         return 27, dict(target=self._target(s))
@@ -341,7 +384,8 @@ class Generator:
     def _command(command: int, sub: int, params: dict) -> bytes:
         """Ein Kommando: Felder laut Tabelle, mit FF auf mindestens 8 Bytes aufgefuellt."""
         def number(key):
-            return int(re.split(" - |:", params[key])[0])  # auch "1000 - DataMask_1000" und "1:bottom left -> top right"
+            value = {"True": "1", "False": "0"}.get(params[key], params[key])
+            return int(re.split(" - |:", value)[0])  # auch "1000 - DataMask_1000" und "1:bottom left -> top right"
 
         def field(kind, key):
             if kind == "text":
@@ -482,7 +526,7 @@ class Generator:
             raise ValueError(tr("{name} ({id}): Schriftgroesse {size}x{size2} gibt es nicht", name=s.name, id=s.id, size=size[0], size2=size[1]))
         proportional = self.vt4 and s.flag("Proportional")  # dann zaehlt die Hoehe in Pixeln (Table B.46)
         return 23, dict(color=color_index(int(s.props["Color"])), size=size[1] if proportional else FONT_SIZES.index(size),
-                        type=int(s.num("ISOFontType")),
+                        type=self._charset(s),
                         style=_bits(s.num("Weight") > 400, *(s.flag(k) for k in (
                             "Strikeout", "Underline", "Italic", "Inverted", "FlashInverted", "FlashHidden", "Proportional"))))
 
@@ -523,7 +567,7 @@ class Generator:
         return VTObject(src.id, kind, values)
 
     def check(self) -> list[str]:
-        errors = []
+        errors = list(self.project.resources.problems)
         sets = [s for s in self.objects.values() if s.cls == "CWorkingSet"]
         if len(sets) != 1:
             errors.append(tr("Genau ein Working Set erwartet, gefunden: {count}", count=len(sets)))
