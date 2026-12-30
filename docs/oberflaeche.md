@@ -31,7 +31,9 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 - **Blättern** nach ISO 11783-6, 4.5.3.5: Passt alles, gibt es keine Blättertasten. Sonst belegen sie die letzten Plätze,
   auf jeder Seite dieselben: 12 reale, davon 2 zum Blättern, 13 Tasten = 10 + 3. Ist in eine Richtung Schluss, ist die
   Taste grau. Wie viele Tasten ein Terminal dafür belegt (0, 1 oder 2), legt der Hersteller fest, Vorgabe ist 2.
-- Leere Plätze am Ende zählen nicht, in der Mitte schon. Dieselbe Soft Key Mask behält beim Maskenwechsel ihre Seite.
+- Leere Plätze (Object Pointer ohne Ziel) zeigt der Editor mit einem grauen Rahmen, sie lassen sich anklicken. Die
+  Farbe der Soft Key Mask füllt alle Plätze.
+- Leere Plätze zählen immer mit, auch am Ende und beim Blättern in der Vorschau. Dieselbe Soft Key Mask behält beim Maskenwechsel ihre Seite.
 
 ## Ändern
 

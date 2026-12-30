@@ -174,31 +174,38 @@ class Renderer:
         return image
 
     def keys(self, mask_id: int) -> list[int]:
-        """Objekt-IDs der Softkeys einer Maske, ohne die leeren am Ende (B.5)."""
+        """Objekt-IDs der Softkeys einer Maske. Leere Plaetze zaehlen mit, auch am Ende: Sie fuellt oft erst die Steuerung."""
         keys = self.objects.get(self.objects[mask_id].values.get("soft_key_mask"))
-        found = [oid for (oid,) in keys["children"]] if keys and keys.type == 4 else []
-        while found and self.target(self.objects.get(found[-1])) is None:
-            found.pop()
-        return found
+        return [oid for (oid,) in keys["children"]] if keys and keys.type == 4 else []
 
     def screen(self, mask_id: int, keys: list[int], place: str, per_line: int, slots: int | None = None,
-               navigation=None):
+               navigation=None, mark_empty=False):
         """Maske mit Softkeys. slots: so viele Plaetze zeigen, auch wenn weniger Tasten da sind.
-        navigation: Blaettertasten, siehe navigation_keys."""
+        navigation: Blaettertasten, siehe navigation_keys. mark_empty: leere Plaetze bekommen einen Rahmen."""
         if self.objects[mask_id].type == 34:  # ein Fenster steht fuer sich, Softkeys gibt es dort nicht
             return self.draw(mask_id)
         spots, corner, total = key_positions(slots or len(keys), place, per_line, self.key_size, self.mask_size)
         image = Image.new("RGBA", total, (70, 74, 82, 255))
-        areas = []
+        areas, empty = [], []
+        softkeys = self.objects.get(self.objects[mask_id].values.get("soft_key_mask"))
+        if softkeys and softkeys.type == 4:  # ihre Farbe fuellt alle Plaetze, auch die leeren
+            for x, y in spots:
+                image.paste(self._color(softkeys["background"]), (x, y, x + self.key_size[0], y + self.key_size[1]))
         for oid, spot, size in [(mask_id, corner, self.mask_size), *((k, s, self.key_size) for k, s in zip(keys, spots))]:
             if oid not in self.objects:
                 continue
             part = self.draw(oid, size)
             image.alpha_composite(part, spot)
             areas += [Area(a.path, a.x + spot[0], a.y + spot[1], a.width, a.height, a.parent, a.slot) for a in self.areas]
+            if not self.areas:  # ein Zeiger ohne Ziel zeichnet nichts, soll sich aber anklicken lassen
+                areas.append(Area((oid,), *spot, *size))
+                empty.append(spot)
         draw = ImageDraw.Draw(image)
         for x, y in spots:
             draw.rectangle((x, y, x + self.key_size[0] - 1, y + self.key_size[1] - 1), outline=(70, 74, 82, 255))
+        for x, y in empty if mark_empty else ():
+            w, h = self.key_size
+            draw.rectangle((x + w // 4, y + h // 4, x + w * 3 // 4, y + h * 3 // 4), outline=(128, 128, 128, 255))
         for slot, (way, active) in (navigation or {}).items():
             (x, y), (w, h) = spots[slot], self.key_size
             draw.rectangle((x + 1, y + 1, x + w - 2, y + h - 2), fill=(225, 228, 233, 255))

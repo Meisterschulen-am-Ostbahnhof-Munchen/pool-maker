@@ -981,7 +981,7 @@ null = replace(next(o for o in pool if o.type == 27), id=60000, values={"target"
 f1 = keys["children"][0]
 # letzte: Tasten auf der letzten Seite, None = leerer Platz
 F11, F12, F1 = (names[f"SoftKey_F{i}"] for i in (11, 12, 1))
-for name, extra, pages, last in (("13", [f1], 2, [F11, F12, F1]), ("12 und eine leere am Ende", [(60000,)], 1, None),
+for name, extra, pages, last in (("13", [f1], 2, [F11, F12, F1]), ("12 und eine leere am Ende", [(60000,)], 2, [F11, F12, None]),
                                  ("14, die 13. ist leer", [(60000,), f1], 2, [F11, F12, None, F1])):
     more = [replace(o, values={**o.values, "children": [*o["children"], *extra]}) if o is keys else o for o in pool]
     (temp / "mehr.iop").write_bytes(serialize([*more, null]))
@@ -993,11 +993,32 @@ for name, extra, pages, last in (("13", [f1], 2, [F11, F12, F1]), ("12 und eine 
         check("13 Tasten: 10 auf Seite 1, Weiter links unten", set(shown()) == f(1, 10) | {NEXT} and shown()[NEXT] == (480, 400))
     preview.turn(1)
     check(f"{name}: Seiten", preview.pages == pages)
-    if last:
-        want = {oid: (560, 80 * i) for i, oid in enumerate(last) if oid}
-        check(f"{name}: letzte Seite", {oid: at for oid, at in shown().items() if oid in names.values()} == want)
-    else:
-        check(f"{name}: alle auf einer Seite", set(shown()) & set(names.values()) == f(1, 12))
+    want = {oid: (560, 80 * i) for i, oid in enumerate(last) if oid}
+    check(f"{name}: letzte Seite", {oid: at for oid, at in shown().items() if oid in names.values()} == want)
+
+# Soft Key Mask nur aus leeren Zeigern: alle Plaetze und ihre Farbe sind trotzdem zu sehen.
+# 60001 zeigt auf einen Zeiger ohne Ziel
+twice = replace(null, id=60001, values={"target": 60000})
+more = [replace(o, values={**o.values, "children": [(60000,)] * 11 + [(60001,)], "background": 12}) if o is keys else o for o in pool]
+(temp / "leere.iop").write_bytes(serialize([*more, null, twice]))
+window.open(temp / "leere.iop")
+window.show_mask(1000)
+picture("leere_softkeys")
+check("leere Plaetze im Editor", sum(area.path == (60000,) for area in window.canvas.areas) == 11)
+check("Zeiger auf leeren Zeiger", sum(area.path == (60001,) for area in window.canvas.areas) == 1)
+renderer = window.document.renderer()
+check("leere Plaetze zaehlen", len(renderer.keys(1000)) == 12)
+for shown_keys in (renderer.keys(1000), []):  # auch Plaetze ohne Taste
+    image = renderer.screen(1000, shown_keys, "zwei Spalten rechts", 6, slots=12)
+    check("Farbe der Soft Key Mask", all(image.getpixel((x + 40, y * 80 + 40))[:3] == renderer.colors[12] for x in (480, 560) for y in range(6)))
+click(60000)
+check("leerer Platz gewaehlt", window.selected == 60000)
+QTest.keyClick(window.canvas, Qt.Key.Key_Right)
+bare = [replace(o, values={**o.values, "soft_key_mask": 65535}) if o.id == 1000 else o for o in pool]
+(temp / "ohne.iop").write_bytes(serialize(bare))
+window.open(temp / "ohne.iop")
+window.show_mask(1000)
+check("ohne Soft Key Mask keine Plaetze", window.canvas.pixmap.width() == 480)
 
 (temp / "lab.iop").write_bytes(serialize(lab()))
 check("alle 49 Objekttypen", window.open(temp / "lab.iop"))
