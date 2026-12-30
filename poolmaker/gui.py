@@ -1835,7 +1835,7 @@ class Window(QMainWindow):
         else:
             renderer = self.document.renderer(self.hidden.isChecked())
             image = renderer.screen(self.mask, renderer.keys(self.mask),
-                                    self.document.settings.place, self.document.settings.per_line)
+                                    self.document.settings.place, self.document.settings.per_line, mark_empty=True)
             self.canvas.show_image(image, renderer.areas)
         self.preview.refresh()
 
