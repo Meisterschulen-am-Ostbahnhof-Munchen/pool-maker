@@ -279,9 +279,10 @@ class Renderer:
             if target and target.id not in path:
                 self._paint(image, target, x, y, (*path, target.id), left, top, parent, slot)
             elif not target and self.mark_empty and parent is not None:  # als Softkey bekommt er den ganzen Platz, siehe screen
-                draw, end = ImageDraw.Draw(image), EMPTY - 1
+                draw, end, half = ImageDraw.Draw(image), EMPTY - 1, EMPTY // 2
                 draw.ellipse((x, y, x + end, y + end), fill=(255, 255, 255, 255), outline=(0, 0, 0, 255))
-                draw.line((x + 3, y + EMPTY // 2, x + end - 3, y + EMPTY // 2), fill=(0, 0, 0, 255))
+                draw.line((x + 3, y + half, x + end - 3, y + half), fill=(0, 0, 0, 255))
+                draw.line((x + half, y + 3, x + half, y + end - 3), fill=(0, 0, 0, 255))
                 self.areas.append(Area(path, left + x, top + y, EMPTY, EMPTY, parent, slot))
             return
         if obj.type == 3 and obj["hidden"] and not self.show_hidden:

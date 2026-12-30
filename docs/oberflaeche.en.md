@@ -31,7 +31,7 @@ entry, the layout from `JVER.xml` applies.
 - **Paging** follows ISO 11783-6, 4.5.3.5: if everything fits, there are no paging keys. Otherwise they take the last
   positions, the same ones on every page: 12 physical keys, 2 of them for paging, 13 keys = 10 + 3. At either end, the
   key is greyed out. How many keys a terminal uses for this (0, 1 or 2) is up to the manufacturer, the default is 2.
-- The editor shows Object Pointers without a target, the preview does not: in the mask as a small circle with a line, as
+- The editor shows Object Pointers without a target, the preview does not: in the mask as a small circle with a cross, as
   a soft key with a grey frame. They can be clicked and deleted, even if the same one is used more than once.
   In the mask they can also be moved.
 - The colour of the Soft Key Mask fills the whole key area. A click on a free spot selects the Soft Key Mask.
