@@ -22,7 +22,8 @@ from .iop import SINCE, TYPES, PoolError, VTObject, parse
 from .language import add_option, from_command_line, tr
 from .relations import (CHILDREN, COMMANDS, CONTAINER, EVENTS, GRAPHICS_REFS, LABEL_GRAPHIC, LABELLED, MACRO, POINTER,
                         TRIGGERS, split_commands)
-from .terminal import Terminal, TerminalError, check_terminal, load_terminal
+from .terminal import FONTS, Terminal, TerminalError, check_terminal, load_terminal
+from .translations import CODECS, escape, text_lines
 
 NULL = 65535
 BYTE = (0, 255)
@@ -406,7 +407,30 @@ class Validator:
         if self.vt < 4 and obj["options"] == 2:
             self.error(obj, 1, tr("Optionen = 2: Der Zustand \"gedrueckt\" gilt nur fuer rastende Tasten"))
 
+    def text_fits(self, obj):
+        """Eigener Text laenger als das Feld: Das Terminal schneidet ab. Texte aus Variablen aendern sich zur Laufzeit und zaehlen nicht."""
+        font = self.objects.get(obj["font"])
+        if obj["variable"] != NULL or not font or font.type != 23 or font["style"] & 128 or font["size"] >= len(FONTS):
+            return  # Breiten einer proportionalen Schrift kennt nur das Terminal
+        text = (obj["text"][2:].decode("utf-16-le", "replace") if obj["text"][:2] == b"\xff\xfe" else
+                obj["text"].decode(CODECS.get(font["type"], "latin-1"), "replace")).split("\0")[0].rstrip()
+        if not text:
+            return
+        cell_w, cell_h = map(int, FONTS[font["size"]].split("x"))
+        lines = text_lines(text, obj["width"], bool(obj["options"] & 2), lambda part: cell_w * len(part))
+        width, height = cell_w * max(len(line.rstrip()) for line in lines), cell_h * len(lines)
+        if width > obj["width"]:
+            self.warn(obj, tr("Der Text \"{text}\" passt nicht ins Feld: {need} Pixel breit, Platz ist für {have}", text=escape(text),
+                              need=width, have=obj["width"]))
+        elif height > obj["height"]:
+            self.warn(obj, tr("Der Text \"{text}\" passt nicht ins Feld: {count} Zeilen brauchen {need} Pixel Höhe, Platz ist für {have}",
+                              text=escape(text), count=len(lines), need=height, have=obj["height"]))
+
+    def type_11(self, obj):
+        self.text_fits(obj)
+
     def type_8(self, obj):
+        self.text_fits(obj)
         text = self.objects.get(obj["variable"])
         if text and text.type == 22 and len(text["text"]) > 255:
             self.error(text, 8, tr("{count} Bytes lang, am Eingabefeld {label} sind 255 erlaubt", count=len(text['text']), label=self.label(obj.id)))

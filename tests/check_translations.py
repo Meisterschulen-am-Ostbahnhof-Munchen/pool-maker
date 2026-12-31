@@ -107,6 +107,14 @@ def window_checks(path: Path, ids: dict, temp: Path):
     app.processEvents()
     check("fehlendes Zeichen rot und gemeldet", table.item(rows["Texte::NAME"], 4).background().color().name() == "#ffcdd2"
           and any(f.level == "error" and f.text.startswith("[ru]") for f in document.findings))
+    window.undo.trigger()
+    table.item(rows["Texte::NAME"], 4).setText("Очень длинный русский текст " * 9)
+    app.processEvents()
+    check("zu langer Text gelb und gemeldet", table.item(rows["Texte::NAME"], 4).background().color().name() == "#fff3c4"
+          and any(f.level == "warning" and f.text.startswith("[ru]") and "passt nicht ins Feld" in f.text for f in document.findings))
+    window.undo.trigger()
+    table.item(rows["Texte::NAME"], 4).setText("m²")
+    app.processEvents()
     dialog.wrong.setChecked(True)
     check("nur Zeilen mit Fehlern", [key for key, row in rows.items() if not table.isRowHidden(row)] == ["Texte::NAME"])
     window.undo.trigger()

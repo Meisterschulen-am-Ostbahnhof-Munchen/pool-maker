@@ -18,6 +18,25 @@ CHARSETS = {"": None, "ISO_Latin1": 0, "ISO_Latin9": 1, "ISO_Latin2": 2, "ISO_La
 CODECS = {0: "latin-1", 1: "iso8859-15", 2: "iso8859-2", 4: "iso8859-4", 5: "iso8859-5", 7: "iso8859-7"}
 
 
+def escape(text: str) -> str:
+    """Zeilenumbrueche in einer Zeile darstellen."""
+    return text.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n")
+
+
+def text_lines(text: str, room: int, wrap: bool, width) -> list[str]:
+    """Zeilen, wie sie das Terminal zeigt. width misst einen Text in Pixeln, umbrochen wird am Leerzeichen, sonst im Wort."""
+    lines = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        while wrap and width(line) > room and len(line) > 1:
+            count = next((n for n in range(len(line), 0, -1) if width(line[:n]) <= room), 1)
+            space = line.rfind(" ", 0, count + 1)
+            cut = space if space > 0 else count
+            lines.append(line[:cut])
+            line = line[cut:].lstrip(" ") if space > 0 else line[cut:]
+        lines.append(line)
+    return lines
+
+
 class EditError(ValueError):
     """Die Eingabe geht nicht. Hier zu Hause, weil fields.py dieses Modul ueber den Generator braucht."""
 

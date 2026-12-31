@@ -78,6 +78,7 @@ Where the standard leaves room, the following applies:
 | Item | Message | Reason |
 |---|---|---|
 | Loops between containers or Object Pointers | Error | cannot be displayed, even though the standard has no explicit ban |
+| Own text of an Output or Input String wider or higher than the field | Warning | the terminal clips it. With automatic wrapping, the height of all lines counts. Not checked: texts from variables, proportional fonts |
 | More than 30 levels | Warning | the minimum a terminal must support from version 5 on (4.6.1.3) |
 | Container and Object Pointer where Table A.2 does not list them | Error | Table A.2 |
 | Manufacturer-specific events 240 to 254 | Warning | provided for in the standard |

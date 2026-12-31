@@ -18,7 +18,7 @@ from .iop import VTObject
 from .language import tr
 from .palette import PALETTE
 from .terminal import FONTS
-from .translations import CODECS
+from .translations import CODECS, text_lines
 
 NULL = 65535
 BUTTON_EDGE = 4  # Rand je Seite, die Tastenflaeche ist 8 Pixel kleiner
@@ -373,15 +373,7 @@ class Renderer:
         def width(part):
             return round(face.getlength(part)) if proportional else cell_w * len(part)
 
-        lines = []
-        for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-            while wrap and width(line) > tile.width and len(line) > 1:
-                count = next((n for n in range(len(line), 0, -1) if width(line[:n]) <= tile.width), 1)
-                space = line.rfind(" ", 0, count + 1)
-                cut = space if space > 0 else count
-                lines.append(line[:cut])
-                line = line[cut:].lstrip(" ") if space > 0 else line[cut:]
-            lines.append(line)
+        lines = text_lines(text, tile.width, wrap, width)
         horizontal, vertical = obj["justification"] & 3, obj["justification"] >> 2 & 3
         y = (0, (tile.height - cell_h * len(lines)) // 2, tile.height - cell_h * len(lines), 0)[vertical]
         draw = ImageDraw.Draw(tile)

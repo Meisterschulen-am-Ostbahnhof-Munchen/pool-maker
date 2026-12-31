@@ -116,7 +116,8 @@ Eintrag gilt die Anordnung aus der `JVER.xml`.
 - *Projekt > Übersetzungen* zeigt alle Ressourcen mit einer Spalte je Sprache und kann neben dem Fenster offen bleiben.
   Ein Klick zeigt das Objekt in dieser Sprache, ein Doppelklick ändert den Wert. Zeichensätze stehen zur Auswahl.
 - Rot: Ein Zeichen gibt es im Zeichensatz der Schrift nicht, oder der Zeichensatz passt nicht zur VT-Version. So lässt
-  sich der Pool nicht bauen. In der Standardsprache wird eine solche Eingabe gleich abgelehnt. Gelb: Übersetzung fehlt.
+  sich der Pool nicht bauen. In der Standardsprache wird eine solche Eingabe gleich abgelehnt. Gelb: Die Übersetzung fehlt
+  oder passt nicht ins Feld.
 - Kopien eines Objekts benutzen dieselbe Ressource. Eine Änderung gilt für alle, "(+2)" hinter dem Namen zeigt, wie viele es sind.
 - Noch nicht möglich: Ressourcen und Sprachen anlegen oder löschen, Bilder je Sprache tauschen.
 

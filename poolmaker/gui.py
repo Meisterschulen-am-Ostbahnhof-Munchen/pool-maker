@@ -794,7 +794,7 @@ class TranslationDialog(QDialog):
         self.resize(1100, 560)
         self.search = QLineEdit(placeholderText=tr("Suchen in Objekt, Ressource und Texten"))
         self.search.setClearButtonEnabled(True)
-        self.wrong, self.unused = QCheckBox(tr("Nur Zeilen mit Fehlern oder Lücken")), QCheckBox(tr("Auch unbenutzte Ressourcen"))
+        self.wrong, self.unused = QCheckBox(tr("Nur rote und gelbe Zeilen")), QCheckBox(tr("Auch unbenutzte Ressourcen"))
         self.count = QLabel()
         bar = QHBoxLayout()
         for widget in (self.search, self.wrong, self.unused, self.count):
@@ -803,7 +803,7 @@ class TranslationDialog(QDialog):
         self.table.setItemDelegate(TranslationDelegate(self.table))
         self.table.verticalHeader().hide()
         self.table.setWordWrap(False)
-        note = QLabel(tr("Rot: geht so nicht in den Pool. Gelb: Übersetzung fehlt. \\n ist ein Zeilenumbruch. Doppelklick zum Ändern."))
+        note = QLabel(tr("Rot: geht so nicht in den Pool. Gelb: Übersetzung fehlt oder passt nicht ins Feld. \\n ist ein Zeilenumbruch. Doppelklick zum Ändern."))
         layout = QVBoxLayout(self)
         layout.addLayout(bar)
         layout.addWidget(self.table)
@@ -826,10 +826,10 @@ class TranslationDialog(QDialog):
             if src.resource:
                 self.users.setdefault(src.resource, []).append(oid)
         codes = [x.code for x in resources.languages if x.code == resources.default] + [x.code for x in resources.languages if x.code != resources.default]
-        problems = {}
-        for code, finding in document.language_findings:
-            if finding.level == "error" and finding.object_id in document.sources:
-                problems.setdefault((document.sources[finding.object_id].resource, code), finding.text)
+        problems, doubts = {}, {}
+        for code, finding in document.language_findings + [(resources.default, f) for f in document.main_findings]:
+            if finding.level != "hint" and finding.object_id in document.sources:
+                (problems if finding.level == "error" else doubts).setdefault((document.sources[finding.object_id].resource, code), finding.text)
         keys = [key for key in resources.values if key in self.users or self.unused.isChecked()]
         fresh, self.codes = self.codes != codes, codes
         with QSignalBlocker(table):
@@ -858,6 +858,9 @@ class TranslationDialog(QDialog):
                     elif not value and values.get(resources.default):
                         cell.setBackground(QColor("#fff3c4"))
                         cell.setToolTip(tr("Übersetzung fehlt"))
+                    elif (key, code) in doubts:
+                        cell.setBackground(QColor("#fff3c4"))
+                        cell.setToolTip(doubts[key, code])
                     table.setItem(row, column, cell)
             if now_key in keys:
                 table.setCurrentCell(keys.index(now_key), now[1])

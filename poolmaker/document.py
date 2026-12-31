@@ -122,6 +122,7 @@ class Document:
         self.view = ""  # Sprache, in der Texte gezeigt werden. Bearbeitet wird immer der Pool in der Standardsprache
         self.translated: dict[str, list[VTObject]] = {}  # je weiterer Sprache die abhaengigen Objekte
         self.language_findings: list[tuple[str, Finding]] = []
+        self.main_findings: list[Finding] = []  # nur der Hauptpool, ohne die weiteren Sprachen
         self.checked = None  # Stand, zu dem die beiden gehoeren
         self.last_move = None  # dasselbe Kind mehrmals mit den Pfeiltasten: ein Schritt
         if path.suffix.lower() == ".jvp":
@@ -436,7 +437,8 @@ class Document:
     def recheck(self):
         """Prueft den Pool, mit einer Terminaldatei auch gegen dessen Faehigkeiten."""
         data = self.path.read_bytes() if self.path.suffix.lower() == ".iop" else serialize(self.pool)
-        self.findings = self.building + self.setting_errors + validate(data, self.vt, self.names, self.terminal)
+        self.main_findings = validate(data, self.vt, self.names, self.terminal)
+        self.findings = self.building + self.setting_errors + self.main_findings
         self._check_languages()
         self.findings += [Finding(f.level, f.object_id, f.code, f"[{code}] {f.text}" if code else f.text) for code, f in self.language_findings]
         self.findings.sort(key=lambda f: (list(LEVELS).index(f.level), f.object_id if f.object_id is not None else -1))

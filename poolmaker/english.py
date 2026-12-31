@@ -940,12 +940,16 @@ TEXTS = {
     "Ü&bersetzungen ...": "&Translations ...",
     "Übersetzung fehlt": "Translation missing",
     "Suchen in Objekt, Ressource und Texten": "Search in object, resource and texts",
-    "Nur Zeilen mit Fehlern oder Lücken": "Only lines with errors or gaps",
+    "Nur rote und gelbe Zeilen": "Only red and yellow lines",
     "Auch unbenutzte Ressourcen": "Unused resources as well",
-    "Rot: geht so nicht in den Pool. Gelb: Übersetzung fehlt. \\n ist ein Zeilenumbruch. Doppelklick zum Ändern.":
-        "Red: cannot go into the pool like this. Yellow: translation missing. \\n is a line break. Double-click to change.",
+    "Rot: geht so nicht in den Pool. Gelb: Übersetzung fehlt oder passt nicht ins Feld. \\n ist ein Zeilenumbruch. Doppelklick zum Ändern.":
+        "Red: cannot go into the pool like this. Yellow: translation missing or too long for the field. \\n is a line break. Double-click to change.",
     "unbenutzt": "unused",
     "{count} von {count2}": "{count} of {count2}",
     "Poolsprache": "Pool language",
+    "Der Text \"{text}\" passt nicht ins Feld: {need} Pixel breit, Platz ist für {have}":
+        "The text \"{text}\" does not fit into the field: {need} pixels wide, there is room for {have}",
+    "Der Text \"{text}\" passt nicht ins Feld: {count} Zeilen brauchen {need} Pixel Höhe, Platz ist für {have}":
+        "The text \"{text}\" does not fit into the field: height needed for {count} lines is {need} pixels, there is room for {have}",
     "Sprache, in der Texte aus Ressourcen zu sehen sind": "Language in which texts from resources are shown",
 }

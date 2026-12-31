@@ -61,6 +61,18 @@ check("Aux-Zeiger auf AUX-O", {("F", oid(33), 50), ("F", oid(29), 14)}, [(33, "t
 
 SHOW = command(160, oid(3), 1, form="HB")
 HARMLESS = command(163, 1)
+LONG = {("W", oid(11), None)}  # Schrift 6x8 im Feld 10x10
+check("Text passt genau", set(), [(11, "text", b"A"), (11, "width", 6), (11, "height", 8)])
+check("Text zu breit", LONG, [(11, "text", b"AB")])
+check("Text zu breit im Eingabefeld", {("W", oid(8), None)}, [(8, "text", b"AB")])
+check("Leerzeichen am Ende zaehlen nicht", set(), [(11, "text", b"A   ")])
+check("Umbruch: zu viele Zeilen", LONG, [(11, "text", b"AB"), (11, "options", 2)])
+check("Umbruch: genug Hoehe", set(), [(11, "text", b"AB"), (11, "options", 2), (11, "height", 16)])
+check("Zeilenumbruch im Text", LONG, [(11, "text", b"A\r\nB")])
+check("Text ab der Null unsichtbar", set(), [(11, "text", b"A\0BCD")])
+check("Text aus Variable", set(), [(11, "text", b"ABC"), (11, "variable", oid(22))])
+check("Breite Zeichen in UTF-16", set(), [(11, "text", b"\xff\xfeA\0")])
+check("proportionale Schrift", set(), [(11, "text", b"ABC"), (23, "style", 128), (23, "size", 8)])
 check("Makro ruft Makro", set(), extra=[macro(50, command(190, 28))])
 check("Makro ruft fehlendes Makro", {("F", 50, 7)}, extra=[macro(50, command(190, 99))])
 check("Makro ruft sich selbst", {("F", 50, 25)}, extra=[macro(50, command(190, 50))])
@@ -206,7 +218,8 @@ def changed(kind, number=None, **values):
 
 NOLINE = [changed(14, line=5001) if o.type == 14 else o for o in lab(6)]
 check_update("gleiches Objekt", set(), set(), changed(11))
-check_update("Objekt waechst", set(), set(), changed(11, text=b"Hallo Welt"))
+check_update("Objekt waechst", set(), set(), changed(11, text=b"Hallo Welt", width=60))
+check_update("neuer Text passt nicht ins Feld", set(), {("W", oid(11), None)}, changed(11, text=b"Hallo Welt"))
 check_update("neues Objekt mit Verweis in den aktiven Pool", set(), set(), changed(14, 5000))
 check_update("Verweis innerhalb des Updates", set(), set(), changed(14, 5000, line=5001), changed(24, 5001))
 check_update("Verweis fehlt", set(), {("F", 5000, 3)}, changed(14, 5000, line=9999))

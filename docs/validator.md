@@ -83,6 +83,7 @@ Wo die Norm Spielraum lässt, gilt:
 | Punkt | Meldung | Grund |
 |---|---|---|
 | Kreise zwischen Containern oder Object Pointern | Fehler | nicht darstellbar, auch wenn kein ausdrückliches Verbot in der Norm steht |
+| Eigener Text eines Output oder Input String breiter oder höher als das Feld | Warnung | das Terminal schneidet ab. Mit automatischem Umbruch zählt die Höhe aller Zeilen. Nicht geprüft: Texte aus Variablen, proportionale Schriften |
 | Mehr als 30 Ebenen | Warnung | so viele muss ein Terminal ab Version 5 mindestens können (4.6.1.3) |
 | Container und Object Pointer, wo Tabelle A.2 sie nicht nennt | Fehler | Tabelle A.2 |
 | Herstellerspezifische Ereignisse 240 bis 254 | Warnung | in der Norm vorgesehen |

@@ -116,7 +116,8 @@ entry, the layout from `JVER.xml` applies.
 - *Project > Translations* lists all resources with one column per language and can stay open next to the window. A click
   shows the object in that language, a double-click changes the value. Character sets are offered as a list.
 - Red: a character does not exist in the character set of the font, or the character set does not fit the VT version. The
-  pool cannot be built like this. In the default language such an input is refused right away. Yellow: translation missing.
+  pool cannot be built like this. In the default language such an input is refused right away. Yellow: translation missing
+  or too long for the field.
 - Copies of an object use the same resource. A change applies to all of them, "(+2)" after the name shows how many.
 - Not possible yet: creating or deleting resources and languages, replacing pictures per language.
 

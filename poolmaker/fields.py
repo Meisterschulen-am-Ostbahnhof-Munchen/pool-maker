@@ -14,7 +14,7 @@ from .iop import TYPES
 from .language import tr
 from .palette import PALETTE, color_index
 from .project import Source
-from .translations import EditError
+from .translations import EditError, escape
 
 RANGES = {"B": (0, 255), "H": (0, 65535), "I": (0, 2**32 - 1), "h": (-32768, 32767), "i": (-2**31, 2**31 - 1)}
 
@@ -200,11 +200,6 @@ def place_values(src: Source, x: int, y: int, prefix: str) -> dict[str, str]:
     one, zero = "(1.0000000000000000)", "(0.0000000000000000)"
     return {f"{prefix}.Left": str(left), f"{prefix}.Top": str(top),
             f"{prefix}.Transform": f"{one}{zero}({left}.0000000000000000){zero}{one}({top}.0000000000000000)"}
-
-
-def escape(text: str) -> str:
-    """Zeilenumbrueche in einer Zeile darstellen."""
-    return text.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n")
 
 
 def unescape(text: str) -> str:
